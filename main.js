@@ -39,16 +39,16 @@ const PLASTICS = {
 };
 
 const ITEMS = {
-  organizer: { name: 'Куб-органайзер',        icon: '📦', plastic: 'pla', cost: 12, time: 4.5,  reward: 30,  story: null,   scale: 1.8  },
-  gear:      { name: 'Шестерёнка',            icon: '⚙️', plastic: 'pla', cost: 16, time: 6.0,  reward: 45,  story: null,   scale: 1.35 },
-  vase:      { name: 'Ваза «Спираль»',        icon: '🏺', plastic: 'pla', cost: 26, time: 8.0,  reward: 75,  story: null,   scale: 1.0  },
-  cat:       { name: 'Кот-Капиталист',        icon: '🐱', plastic: 'pla', cost: 22, time: 7.0,  reward: 65,  story: null,   scale: 1.0  },
-  drone:     { name: 'Корпус дрона',          icon: '🛸', plastic: 'petg', cost: 34, time: 10.0, reward: 125, story: null,   scale: 1.15 },
-  crystal:   { name: 'Светильник-Кристалл',   icon: '💎', plastic: 'lum', cost: 28, time: 9.5,  reward: 130, story: null,   scale: 1.2  },
-  key:       { name: 'Ключ-Резонатор',        icon: '🔑', plastic: 'petg', cost: 36, time: 11.0, reward: 180, story: 'key',   scale: 1.1  },
-  ring:      { name: 'Кольцо стабилизатора',  icon: '⭕', plastic: 'lum', cost: 44, time: 13.0, reward: 260, story: 'ring',  scale: 1.1  },
-  omega:     { name: 'Ядро «Омега»',          icon: '🔮', plastic: 'lum', cost: 55, time: 15.0, reward: 600, story: 'omega', scale: 1.15 },
-  mug:       { name: 'Кружка «Лучший 3D-мастер»', icon: '☕', plastic: 'pla', cost: 14, time: 5.5, reward: 40, story: null, scale: 1.35 }
+  organizer: { name: 'Куб-органайзер',        icon: '📦', plastic: 'pla', cost: 12, time: 12.0, reward: 30,  story: null,   scale: 1.8  },
+  gear:      { name: 'Шестерёнка',            icon: '⚙️', plastic: 'pla', cost: 16, time: 15.0, reward: 45,  story: null,   scale: 1.35 },
+  vase:      { name: 'Ваза «Спираль»',        icon: '🏺', plastic: 'pla', cost: 26, time: 20.0, reward: 75,  story: null,   scale: 1.0  },
+  cat:       { name: 'Кот-Капиталист',        icon: '🐱', plastic: 'pla', cost: 22, time: 18.0, reward: 65,  story: null,   scale: 1.0  },
+  drone:     { name: 'Корпус дрона',          icon: '🛸', plastic: 'petg', cost: 34, time: 24.0, reward: 115, story: null,   scale: 1.15 },
+  crystal:   { name: 'Светильник-Кристалл',   icon: '💎', plastic: 'lum', cost: 34, time: 22.0, reward: 110, story: null,   scale: 1.2  },
+  key:       { name: 'Ключ-Резонатор',        icon: '🔑', plastic: 'petg', cost: 36, time: 26.0, reward: 170, story: 'key',   scale: 1.1  },
+  ring:      { name: 'Кольцо стабилизатора',  icon: '⭕', plastic: 'lum', cost: 52, time: 28.0, reward: 230, story: 'ring',  scale: 1.1  },
+  omega:     { name: 'Ядро «Омега»',          icon: '🔮', plastic: 'lum', cost: 70, time: 30.0, reward: 550, story: 'omega', scale: 1.15 },
+  mug:       { name: 'Кружка «Лучший 3D-мастер»', icon: '☕', plastic: 'pla', cost: 14, time: 14.0, reward: 40, story: null, scale: 1.35 }
 };
 
 const HUMOR = [
@@ -60,12 +60,12 @@ const HUMOR = [
 ];
 
 const UPGRADES = {
-  turbo1:    { name: 'Турбо-сопло I',         icon: '🔥', price: 110, desc: 'Печать быстрее на 30%', req: null },
-  turbo2:    { name: 'Турбо-сопло II',        icon: '⚡', price: 240, desc: 'Ещё +30% скорости (нужно Турбо I)', req: 'turbo1' },
+  turbo1:    { name: 'Турбо-сопло I',         icon: '🔥', price: 110, desc: 'Печать быстрее на 12%', req: null },
+  turbo2:    { name: 'Турбо-сопло II',        icon: '⚡', price: 240, desc: 'Ещё −12% времени (нужно Турбо I)', req: 'turbo1' },
   doser:     { name: 'Умный дозатор',         icon: '🧮', price: 130, desc: '−25% расхода пластика', req: null },
   thermobed: { name: 'Термостол 300×300',     icon: '🌡️', price: 140, desc: '+10% к цене обычных заказов, открывает Ядро «Омега»', req: null },
   showcase:  { name: 'Витрина и кофемашина',  icon: '☕', price: 170, desc: '+25% к награде обычных заказов, клиенты приходят чаще', req: null },
-  quantum:   { name: 'Квантовый Экструдер',   icon: '🌀', price: 500, desc: 'Печать ×2 и элитные заказы с наградой ×2.5', req: 'finale' }
+  quantum:   { name: 'Квантовый Экструдер',   icon: '🌀', price: 500, desc: 'Печать ещё на 35% быстрее, элитные заказы ×2.5', req: 'finale' }
 };
 
 /* ---------------- Состояние и сохранение ---------------- */
@@ -147,6 +147,7 @@ class AudioEngine {
     [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.15, i * 0.07));
   }
   beep() { this.ensure(); for (let i = 0; i < 3; i++) this.tone(988, 0.12, 'square', 0.14, i * 0.18); }
+  defect() { this.ensure(); this.tone(740, 0.14, 'square', 0.13); this.tone(520, 0.18, 'square', 0.1, 0.12); }
   mystic() {
     this.ensure();
     [110, 164.8, 220, 277.2].forEach((f, i) => this.tone(f, 2.4, 'sine', 0.08, i * 0.13));
@@ -242,8 +243,23 @@ function focusOn(pos, target, dur = 1.6) {
   };
   controls.enabled = false;
 }
-renderer.domElement.addEventListener('pointerdown', () => {
+renderer.domElement.addEventListener('pointerdown', (e) => {
   if (camAnim) { camAnim = null; controls.enabled = true; }
+  // клик по светящемуся дефекту на модели
+  if (print && print.state === 'printing' && defects.length) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    defectNdc.set(
+      ((e.clientX - rect.left) / rect.width) * 2 - 1,
+      -((e.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    defectRaycaster.setFromCamera(defectNdc, camera);
+    const hits = defectRaycaster.intersectObjects(defects, false);
+    if (hits.length) {
+      removeDefect(hits[0].object);
+      audio.click();
+      toast('🛠 Дефект устранён', 'success');
+    }
+  }
 });
 $('camResetBtn').addEventListener('click', () => { audio.click(); focusOn(CAM_HOME.pos, CAM_HOME.target, 1.2); });
 
@@ -1717,7 +1733,7 @@ function currentClient() {
 }
 
 function makeOrder(item, elite = false) {
-  const timeMult = (state.upgrades.turbo1 ? 0.7 : 1) * (state.upgrades.turbo2 ? 0.7 : 1) * (state.upgrades.quantum ? 0.5 : 1);
+  const timeMult = (state.upgrades.turbo1 ? 0.88 : 1) * (state.upgrades.turbo2 ? 0.88 : 1) * (state.upgrades.quantum ? 0.65 : 1);
   const cost = Math.ceil(item.cost * (state.upgrades.doser ? 0.75 : 1));
   // Термостол и витрина повышают награду только обычных заказов (сюжетные — по базовой цене)
   const ordinaryBonus = item.story
@@ -1887,10 +1903,61 @@ function updateClients(dt) {
 }
 
 /* ---------------- Заказы, печать, выдача ---------------- */
-let print = null; // { order, client, state, elapsed, dur, model, height, growth, stabilized, eventAt, eventShown }
-let bannerTimer = 0;
-let sparkTimer = 0, smokeTimer = 0, lcdTimer = 0;
+let print = null; // { order, client, state, elapsed, dur, model, height, growth, quality, qualityBonus }
+let sparkTimer = 0, smokeTimer = 0, lcdTimer = 0, tempUiTimer = 0;
 const tmpVec = new THREE.Vector3();
+
+/* ---- Активный контроль печати: температура/поток ---- */
+const temp = { v: 0, vel: 0, driftTarget: 0, driftTimer: 0, hold: 0, redTimer: 0 };
+const defects = []; // светящиеся спрайты-дефекты на модели
+const defectRaycaster = new THREE.Raycaster();
+const defectNdc = new THREE.Vector2();
+
+function updateDefectUI() {
+  $('defectText').textContent = `Дефекты: ${defects.length}/3`;
+  $('fixDefectBtn').classList.toggle('hidden', defects.length === 0);
+}
+
+function removeDefect(sprite) {
+  scene.remove(sprite);
+  sprite.material.dispose();
+  const i = defects.indexOf(sprite);
+  if (i >= 0) defects.splice(i, 1);
+  updateDefectUI();
+}
+
+function clearDefects() {
+  while (defects.length) removeDefect(defects[0]);
+}
+
+function spawnDefect() {
+  if (!print || print.state !== 'printing') return;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xff4466, transparent: true, opacity: 0.95,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  s.position.set(PRINTER.x + rand(-0.3, 0.3), BED_TOP + print.growth + rand(0.03, 0.12), PRINTER.z + rand(-0.3, 0.3));
+  s.scale.setScalar(0.3);
+  s.userData.baseScale = 0.3;
+  scene.add(s);
+  defects.push(s);
+  audio.defect();
+  updateDefectUI();
+  toast('⚠️ Дефект слоя! Кликните по искре или нажмите «Стабилизировать»', 'error');
+  if (defects.length >= 3) {
+    toast('💥 Три дефекта не устранены — брак!', 'error');
+    failPrint();
+  }
+}
+
+function clearPrintControl() {
+  temp.v = 0; temp.vel = 0; temp.driftTarget = 0; temp.driftTimer = 0; temp.hold = 0; temp.redTimer = 0;
+  clearDefects();
+  $('tempPanel').classList.remove('active');
+  $('tempPointer').style.left = '50%';
+  $('tempPointer').classList.remove('good', 'bad');
+  $('qualityText').textContent = 'Качество: 50%';
+}
 
 function ensureStoryFlow() {
   if (clients.length === 0 && !pendingSpecial && !print) {
@@ -1924,11 +1991,8 @@ function startPrint() {
     state: 'printing',
     elapsed: 0, dur: order.time,
     model: built.group, height: built.height,
-    growth: 0, stabilized: false,
-    eventAt: null, eventShown: false
+    growth: 0, quality: 50, qualityBonus: false
   };
-  const failChance = order.story ? 0.4 : 0.25;
-  if (Math.random() < failChance) print.eventAt = rand(0.4, 0.72);
   clipPlane.constant = BED_TOP + 0.002;
   hotRing.visible = true;
   audio.startHum();
@@ -1989,51 +2053,56 @@ function updatePrint(dt) {
     drawLCD('print', p, PLASTICS[print.order.plastic].name);
   }
 
-  if (print.eventAt !== null && !print.eventShown && p >= print.eventAt) showFailEvent();
+  // ---- активный контроль: дрейф указателя температуры ----
+  temp.driftTimer -= dt;
+  if (temp.driftTimer <= 0) {
+    temp.driftTimer = rand(0.9, 1.7);
+    temp.driftTarget = rand(-0.55, 0.55);
+  }
+  temp.vel += (temp.driftTarget - temp.vel) * 1.6 * dt;
+  temp.v = clamp(temp.v + temp.vel * dt + temp.hold * 1.15 * dt, -1, 1);
+  const absV = Math.abs(temp.v);
+  let qGain = -4; // жёлтая зона: качество медленно падает
+  if (absV <= 0.35) qGain = 100 / (print.dur * 0.5);      // зелёная зона
+  else if (absV > 0.65) qGain = -10;                       // красная зона
+  print.quality = clamp(print.quality + qGain * dt, 0, 100);
+  if (absV > 0.65) {
+    temp.redTimer += dt;
+    if (temp.redTimer >= 1.5) {
+      temp.redTimer = 0;
+      spawnDefect();
+      if (!print) return; // печать сорвалась из-за третьего дефекта
+    }
+  } else {
+    temp.redTimer = Math.max(0, temp.redTimer - 2 * dt);
+  }
+
+  tempUiTimer -= dt;
+  if (tempUiTimer <= 0) {
+    tempUiTimer = 0.1;
+    const ptr = $('tempPointer');
+    ptr.style.left = ((temp.v + 1) / 2 * 100).toFixed(1) + '%';
+    ptr.classList.toggle('good', absV <= 0.35);
+    ptr.classList.toggle('bad', absV > 0.65);
+    $('qualityText').textContent = 'Качество: ' + Math.floor(print.quality) + '%';
+  }
 
   if (p >= 1) finishPrint();
 }
 
-function showFailEvent() {
-  print.eventShown = true;
-  bannerTimer = 3.5;
-  $('eventBanner').classList.remove('hidden');
-  audio.beep();
-}
-
-function hideBanner() {
-  bannerTimer = 0;
-  $('eventBanner').classList.add('hidden');
-  $('bannerTimerFill').style.width = '100%';
-}
-
-function updateBannerTimer(dt) {
-  if (bannerTimer <= 0) return;
-  bannerTimer -= dt;
-  const fill = $('bannerTimerFill');
-  fill.style.width = Math.max(0, (bannerTimer / 3.5) * 100) + '%';
-  if (bannerTimer <= 0) {
-    hideBanner();
-    failPrint();
+function updateDefects() {
+  for (const s of defects) {
+    s.material.opacity = 0.7 + Math.sin(ambientT * 14) * 0.25;
+    s.scale.setScalar(s.userData.baseScale * (1 + Math.sin(ambientT * 10) * 0.18));
   }
 }
-
-$('stabilizeBtn').addEventListener('click', () => {
-  if (print && print.eventShown && bannerTimer > 0) {
-    hideBanner();
-    print.stabilized = true;
-    print.eventAt = null;
-    audio.click();
-    toast('✅ Слой стабилизирован! +10% к награде', 'success');
-  }
-});
 
 function failPrint() {
   if (!print) return;
   const order = print.order;
   const refund = Math.floor(order.cost * 0.5);
   state.plastic[order.plastic] += refund;
-  toast(`💥 Отслоение! Печать сорвана. Возвращено ${refund} ед. ${PLASTICS[order.plastic].name}`, 'error');
+  toast(`💥 Печать сорвана (брак). Возвращено ${refund} ед. ${PLASTICS[order.plastic].name}`, 'error');
   endPrintCleanup();
   checkRescue(order);
 }
@@ -2047,7 +2116,7 @@ function removePrintModel() {
 
 function endPrintCleanup() {
   removePrintModel();
-  hideBanner();
+  clearPrintControl();
   hotRing.visible = false;
   nozzleLight.intensity = 0;
   audio.stopHum();
@@ -2066,6 +2135,7 @@ function finishPrint() {
   print.growth = print.height;
   clipPlane.constant = BED_TOP + print.height + 0.01;
   print.state = 'ready';
+  print.qualityBonus = print.quality > 80;
   audio.stopHum();
   audio.ding();
   document.body.classList.remove('glitch');
@@ -2074,9 +2144,10 @@ function finishPrint() {
   gantry.position.y = GANTRY_IDLE_Y;
   gantry.position.z = 0;
   carriage.position.x = 0;
+  clearPrintControl();
   readyGlow(print.model);
   drawLCD('done');
-  toast(`✅ ${print.order.name} напечатан! Выдайте заказ.`, 'success');
+  toast(`✅ ${print.order.name} напечатан! Качество: ${Math.floor(print.quality)}%${print.qualityBonus ? ' 🏆 Идеальный слой!' : ''}`, 'success');
   updatePanel();
   save();
 }
@@ -2087,14 +2158,14 @@ function deliverPrint() {
   if (!client || client.leaving) { endPrintCleanup(); return; }
   const order = print.order;
   let reward = order.reward;
-  if (print.stabilized) reward = Math.floor(reward * 1.1);
+  if (print.qualityBonus) reward = Math.floor(reward * 1.25); // бонус «Идеальный слой»
   state.money += reward;
   state.completedOrders++;
   state.level = 1 + Math.floor(state.completedOrders / 5);
 
   const model = print.model;
+  const ideal = print.qualityBonus;
   print = null;
-  hideBanner();
   hotRing.visible = false;
   nozzleLight.intensity = 0;
   drawLCD('idle');
@@ -2113,7 +2184,7 @@ function deliverPrint() {
   client.group.getWorldPosition(tmpVec);
   spawnCoins(tmpVec.clone().add(new THREE.Vector3(0, 1.5, 0)), reward);
   audio.cash();
-  toast(`💰 +${fmt(reward)} монет — ${order.name}`, 'success');
+  toast(`💰 +${fmt(reward)} монет — ${order.name}${ideal ? ' 🏆 Идеальный слой!' : ''}`, 'success');
 
   client.state = 'happy';
   client.happyT = 0;
@@ -2189,8 +2260,8 @@ function advanceStory(order) {
   if (order.story === 'key' || order.special === 'key') {
     state.story.kimDone = true;
     state.story.stage = 2;
-    state.plastic.lum += 100; // бонус сюжета: 100 ед. Люминофора за Ключ-Резонатор
-    toast('🎓 Профессор Ким передал 100 ед. Люминофора!', 'success');
+    state.plastic.lum += 60; // бонус сюжета: 60 ед. Люминофора за Ключ-Резонатор
+    toast('🎓 Профессор Ким передал 60 ед. Люминофора!', 'success');
     openJournal(JOURNAL_KEY_TEXT, () => {
       pendingSpecial = 'ring';
       toast('📓 Профессор Ким просит напечатать Кольцо стабилизатора', 'info');
@@ -2391,7 +2462,7 @@ function updatePanel() {
     $('orderClient').textContent = 'Клиент: ' + kindLabel + (order.elite ? ' ★ элитный' : '');
     $('orderPlastic').textContent = PLASTICS[order.plastic].name;
     $('orderCost').textContent = order.cost;
-    $('orderReward').textContent = fmt(order.reward) + (print && print.stabilized ? ' (+10%)' : '');
+    $('orderReward').textContent = fmt(order.reward) + (print && print.qualityBonus ? ' (+25%)' : '');
   } else {
     $('orderIcon').textContent = '⏳';
     $('orderName').textContent = 'Ожидание клиента…';
@@ -2408,6 +2479,7 @@ function updatePanel() {
   });
 
   cancelBtn.disabled = !(print && print.state === 'printing');
+  $('tempPanel').classList.toggle('active', !!(print && print.state === 'printing'));
 
   if (print && print.state === 'printing') {
     const p = clamp(print.elapsed / print.dur, 0, 1);
@@ -2418,7 +2490,7 @@ function updatePanel() {
     printBtn.textContent = '🖨 Печать…';
   } else if (print && print.state === 'ready') {
     fill.style.width = '100%';
-    ptext.textContent = 'Готово! Выдайте заказ клиенту';
+    ptext.textContent = `Готово! Качество ${Math.floor(print.quality)}%${print.qualityBonus ? ' — 🏆 Идеальный слой (+25%)' : ''}. Выдайте заказ`;
     printBtn.disabled = false;
     printBtn.textContent = '✅ Выдать заказ';
   } else if (order) {
@@ -2451,6 +2523,36 @@ $('printBtn').addEventListener('click', () => {
   }
 });
 $('cancelBtn').addEventListener('click', () => { audio.click(); cancelPrint(); });
+
+/* ---- управление температурой: кнопки и клавиши ---- */
+const tempKeys = new Set();
+function applyHold() {
+  temp.hold = (tempKeys.has('hot') ? 1 : 0) - (tempKeys.has('cold') ? 1 : 0);
+}
+window.addEventListener('keydown', (e) => {
+  if (!print || print.state !== 'printing') return;
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') { tempKeys.add('cold'); applyHold(); e.preventDefault(); }
+  else if (e.code === 'KeyD' || e.code === 'ArrowRight') { tempKeys.add('hot'); applyHold(); e.preventDefault(); }
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') { tempKeys.delete('cold'); applyHold(); }
+  else if (e.code === 'KeyD' || e.code === 'ArrowRight') { tempKeys.delete('hot'); applyHold(); }
+});
+function bindHold(btn, key) {
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); tempKeys.add(key); applyHold(); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
+    btn.addEventListener(ev, () => { tempKeys.delete(key); applyHold(); });
+  }
+}
+bindHold($('tempCoolBtn'), 'cold');
+bindHold($('tempHotBtn'), 'hot');
+$('fixDefectBtn').addEventListener('click', () => {
+  if (defects.length) {
+    clearDefects();
+    audio.click();
+    toast('🛠 Дефекты стабилизированы', 'success');
+  }
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -2511,7 +2613,7 @@ function animate() {
   updateParticles(dt);
   updateCoins(dt);
   updateTweens(dt);
-  updateBannerTimer(dt);
+  updateDefects();
 
   // подсветка подвала и салют
   if (basement.visible) {
