@@ -243,6 +243,47 @@ body {
 .btn.warning:hover:not(:disabled) { background: rgba(251, 146, 60, 0.25); box-shadow: 0 0 12px rgba(251, 146, 60, 0.35); }
 #tempPanel .hint { margin-top: 2px; }
 
+/* ---------- Очередь клиентов ---------- */
+.queue-wrap { margin-bottom: 12px; }
+#queueList { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.queue-item {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  border-radius: 10px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.15s, border-color 0.15s;
+}
+.queue-item:hover { background: rgba(255, 255, 255, 0.1); }
+.queue-item.active { border-color: rgba(34, 211, 238, 0.75); background: rgba(34, 211, 238, 0.12); box-shadow: 0 0 10px rgba(34, 211, 238, 0.25); }
+.qicon { font-size: 20px; flex: none; }
+.qbody { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.qname { font-size: 12.5px; font-weight: 700; color: #e8eef4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qstatus { font-size: 11.5px; color: #9fb0c3; }
+.qpat { height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; display: block; }
+.qpat i { display: block; height: 100%; background: #3ddc84; border-radius: 999px; transition: width 0.3s linear; }
+.qpat i.mid { background: #ffd166; }
+.qpat i.low { background: #f87171; }
+#calibHint {
+  margin-top: 6px; padding: 8px 10px; border-radius: 10px; font-size: 12.5px;
+  background: rgba(34, 211, 238, 0.12); border: 1px solid rgba(34, 211, 238, 0.45); color: #a5f3fc;
+}
+#calibHint.hidden { display: none; }
+
+/* ---------- Чип случайных событий ---------- */
+#eventChip {
+  position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 40;
+  width: min(430px, calc(100vw - 24px)); padding: 10px 14px; border-radius: 12px;
+  background: rgba(14, 18, 26, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.7);
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.3);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  font-weight: 700; font-size: 13.5px; text-align: center; color: #fde68a;
+}
+#eventChip.chip-surge { border-color: rgba(248, 113, 113, 0.8); color: #fecaca; box-shadow: 0 0 20px rgba(248, 113, 113, 0.35); }
+#eventChip.hidden { display: none; }
+.chip-bar { height: 6px; border-radius: 999px; margin-top: 8px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+#eventChipFill { height: 100%; width: 100%; background: linear-gradient(90deg, #f87171, #fb923c); }
+
 /* ---------- Обучающий оверлей ---------- */
 .tutorial-card { max-width: 560px; border-color: rgba(34, 211, 238, 0.4); }
 .tutorial-steps { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }

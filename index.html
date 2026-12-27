@@ -62,13 +62,18 @@
       <button class="plastic-btn" data-plastic="lum"><i class="dot lum"></i>Люм.</button>
     </div>
 
+    <div class="queue-wrap">
+      <div class="field-label">Очередь (<span id="queueCount">0</span>/3) — клик, чтобы выбрать</div>
+      <div id="queueList"></div>
+    </div>
+
     <div class="progress-wrap">
       <div class="progress-bar"><div id="progressFill"></div></div>
       <div id="progressText">Готов к печати</div>
     </div>
 
     <div id="tempPanel">
-      <div class="field-label">Температура сопла / Поток</div>
+      <div class="field-label">Температура сопла / Поток <b id="tempPrinterName"></b></div>
       <div class="temp-gauge">
         <i class="zr"></i><i class="zy"></i><i class="zg"></i><i class="zy"></i><i class="zr"></i>
         <div id="tempPointer"></div>
@@ -82,6 +87,7 @@
         <span id="defectText" class="defect-text">Дефекты: 0/3</span>
         <button id="fixDefectBtn" class="btn small warning hidden">🛠 Стабилизировать</button>
       </div>
+      <div id="calibHint" class="hidden">🎯 Кликайте по модели на столе, чтобы выровнять её по мишени. Затем «Печать (старт)».</div>
       <p class="hint">A / ← — холоднее, D / → — горячее. Держите указатель в зелёной зоне: &gt;80% качества даст +25% награды. В красной зоне появляются дефекты!</p>
     </div>
 
@@ -95,6 +101,11 @@
 
   <button id="camResetBtn" class="btn glass-btn">🎥 Сброс камеры</button>
 
+  <div id="eventChip" class="hidden">
+    <span id="eventChipText"></span>
+    <div class="chip-bar"><div id="eventChipFill"></div></div>
+  </div>
+
   <div id="tutorialModal" class="hidden">
     <div class="modal-card glass tutorial-card">
       <div class="modal-head">
@@ -103,7 +114,7 @@
       <div class="tutorial-steps">
         <div class="tutorial-step">
           <div class="step-num">1</div>
-          <div class="step-text"><b>Возьми заказ.</b> Клиенты приходят сами: у двери появится персонаж и пойдёт к прилавку, а его заказ отобразится в карточке справа.</div>
+          <div class="step-text"><b>Возьми заказ.</b> Клиенты приходят сами и выстраиваются в очередь у прилавка (до 3 человек). Кликните по карточке в очереди, чтобы выбрать клиента. Следите за полоской терпения — ушедший без заказа клиент штрафует на 10 💰!</div>
         </div>
         <div class="tutorial-step">
           <div class="step-num">2</div>
