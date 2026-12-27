@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>СЛОЙ ЗА СЛОЕМ — 3D Print Shop Tycoon</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="loading">
+    <div class="loader-box">
+      <div class="loader-logo">СЛОЙ ЗА СЛОЕМ</div>
+      <div id="loading-text">Загрузка мастерской…</div>
+    </div>
+  </div>
+
+  <div id="scene-container"></div>
+
+  <header id="topbar" class="glass">
+    <div class="brand">
+      <span class="brand-logo">СЛОЙ<span>ЗА</span>СЛОЕМ</span>
+      <span class="brand-sub">3D Print Shop</span>
+    </div>
+    <div class="stats">
+      <div class="stat money" title="Монеты">💰 <b id="moneyVal">120</b></div>
+      <div class="stat" title="Пластик PLA"><i class="dot pla"></i>PLA <b id="plaVal">220</b></div>
+      <div class="stat" title="Пластик PETG"><i class="dot petg"></i>PETG <b id="petgVal">80</b></div>
+      <div class="stat" title="Люминофор"><i class="dot lum"></i>Люм. <b id="lumVal">0</b></div>
+      <div class="stat level" title="Уровень мастерской">⭐ Ур. <b id="levelVal">1</b></div>
+      <div class="stat" title="Заказов до аренды (25 монет)">🏠 До аренды: <b id="rentVal">5</b></div>
+    </div>
+    <div class="top-actions">
+      <button id="shopBtn" class="btn accent">🛒 Магазин</button>
+      <button id="soundBtn" class="btn icon" title="Звук вкл/выкл">🔊</button>
+    </div>
+  </header>
+
+  <aside id="panel" class="glass">
+    <h2>Текущий заказ</h2>
+    <div class="order-card">
+      <div class="order-icon" id="orderIcon">📦</div>
+      <div class="order-info">
+        <div class="order-name" id="orderName">Куб-органайзер</div>
+        <div class="order-client" id="orderClient">—</div>
+        <div class="order-meta">Пластик: <b id="orderPlastic">PLA</b> · Расход: <b id="orderCost">12</b> ед.</div>
+        <div class="order-reward">Награда: <b id="orderReward">30</b> монет</div>
+      </div>
+    </div>
+
+    <div class="field-label">Тип пластика</div>
+    <div class="plastic-select">
+      <button class="plastic-btn active" data-plastic="pla"><i class="dot pla"></i>PLA</button>
+      <button class="plastic-btn" data-plastic="petg"><i class="dot petg"></i>PETG</button>
+      <button class="plastic-btn" data-plastic="lum"><i class="dot lum"></i>Люм.</button>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <div id="progressText">Готов к печати</div>
+    </div>
+
+    <div class="panel-actions">
+      <button id="printBtn" class="btn primary">🖨 Печать</button>
+      <button id="cancelBtn" class="btn danger" disabled>Отмена</button>
+    </div>
+
+    <p class="hint">Выберите пластик и нажмите «Печать». Дождитесь готовности — награда начислится автоматически.</p>
+  </aside>
+
+  <button id="camResetBtn" class="btn glass-btn">🎥 Сброс камеры</button>
+
+  <div id="eventBanner" class="hidden">
+    <div class="banner-text">⚠️ Отслоение слоя! Успей стабилизировать!</div>
+    <div class="banner-timer"><div id="bannerTimerFill"></div></div>
+    <button id="stabilizeBtn" class="btn banner-btn">🛠 Стабилизировать</button>
+  </div>
+
+  <div id="journalModal" class="hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <h3>📓 Сюжетный журнал</h3>
+        <button id="closeJournal" class="btn icon">✕</button>
+      </div>
+      <div id="journalText" class="journal-text"></div>
+      <div class="modal-foot">
+        <button id="journalOk" class="btn primary">Продолжить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="victoryModal" class="hidden">
+    <div class="modal-card glass victory-card">
+      <h3 class="victory-title">🏆 Вы спасли мастерскую!</h3>
+      <div class="journal-text">
+        <p>Ядро «Омега» встало в гнездо скрытого под мастерской Омега-Принтера. Стены дрогнули, и в полу зажглись фиолетовые линии энергии — принтер проснулся.</p>
+        <p>«Полимер-Мега» отозвала иск о выкупе квартала: никто не хочет сносить здание, которое светится изнутри квантовым светом. Мастерская спасена!</p>
+        <p>Профессор Ким открыл вам доступ к <b>Квантовому Экструдеру</b> и <b>элитным заказам</b>. Игра продолжается в бесконечном режиме!</p>
+      </div>
+      <div class="modal-foot">
+        <button id="victoryOk" class="btn primary">Играть дальше 🚀</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+
+  <div id="shopModal" class="hidden">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <h3>🛒 Магазин и улучшения</h3>
+        <button id="closeShop" class="btn icon">✕</button>
+      </div>
+      <h4>Пластик</h4>
+      <div id="plasticShop" class="shop-grid"></div>
+      <h4>Улучшения</h4>
+      <div id="upgradeShop" class="shop-grid"></div>
+      <div class="modal-foot">
+        <span class="modal-money">Баланс: <b id="shopMoney">120</b> монет</span>
+        <button id="resetBtn" class="btn danger small">Сбросить прогресс</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.__bootTimer = setTimeout(function () {
+      var el = document.getElementById('loading-text');
+      if (el) el.textContent = 'Не удалось загрузить Three.js с CDN. Проверьте интернет и обновите страницу.';
+    }, 9000);
+  </script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
