@@ -1,0 +1,2203 @@
+/* ============================================================
+   СЛОЙ ЗА СЛОЕМ — 3D Print Shop Tycoon
+   Полностью процедурная браузерная игра:
+   Three.js (CDN) + CanvasTexture + WebAudio. Без внешних ассетов.
+   ============================================================ */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ---------------- Утилиты ---------------- */
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
+function rr(g, x, y, w, h, r) {
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.arcTo(x + w, y, x + w, y + h, r);
+  g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r);
+  g.arcTo(x, y, x + w, y, r);
+  g.closePath();
+}
+
+window.addEventListener('error', (e) => {
+  const loader = $('loading');
+  if (loader && !loader.classList.contains('hidden')) {
+    const t = $('loading-text');
+    if (t) t.textContent = 'Ошибка: ' + (e.message || 'неизвестная');
+  }
+});
+
+/* ---------------- Данные игры ---------------- */
+const PLASTICS = {
+  pla:  { name: 'PLA',       color: 0x9fb591, glow: 0x000000, rough: 0.85, metal: 0.05, packPrice: 40, packAmount: 100 },
+  petg: { name: 'PETG',      color: 0x3f8cff, glow: 0x000000, rough: 0.45, metal: 0.15, packPrice: 65, packAmount: 100 },
+  lum:  { name: 'Люминофор', color: 0x27e0c0, glow: 0x27e0c0, rough: 0.35, metal: 0.10, packPrice: 90, packAmount: 80 }
+};
+
+const ITEMS = {
+  organizer: { name: 'Куб-органайзер',        icon: '📦', plastic: 'pla', cost: 12, time: 4.5,  reward: 30,  story: null,   scale: 1.8  },
+  gear:      { name: 'Шестерёнка',            icon: '⚙️', plastic: 'pla', cost: 16, time: 6.0,  reward: 45,  story: null,   scale: 1.35 },
+  vase:      { name: 'Ваза «Спираль»',        icon: '🏺', plastic: 'pla', cost: 26, time: 8.0,  reward: 75,  story: null,   scale: 1.0  },
+  cat:       { name: 'Кот-Капиталист',        icon: '🐱', plastic: 'pla', cost: 22, time: 7.0,  reward: 65,  story: null,   scale: 1.0  },
+  drone:     { name: 'Корпус дрона',          icon: '🛸', plastic: 'petg', cost: 34, time: 10.0, reward: 125, story: null,   scale: 1.15 },
+  crystal:   { name: 'Светильник-Кристалл',   icon: '💎', plastic: 'lum', cost: 28, time: 9.5,  reward: 130, story: null,   scale: 1.2  },
+  key:       { name: 'Ключ-Резонатор',        icon: '🔑', plastic: 'petg', cost: 36, time: 11.0, reward: 180, story: 'key',   scale: 1.1  },
+  ring:      { name: 'Кольцо стабилизатора',  icon: '⭕', plastic: 'lum', cost: 44, time: 13.0, reward: 260, story: 'ring',  scale: 1.1  },
+  omega:     { name: 'Ядро «Омега»',          icon: '🔮', plastic: 'lum', cost: 55, time: 15.0, reward: 600, story: 'omega', scale: 1.15 },
+  mug:       { name: 'Кружка «Лучший 3D-мастер»', icon: '☕', plastic: 'pla', cost: 14, time: 5.5, reward: 40, story: null, scale: 1.35 }
+};
+
+const HUMOR = [
+  { item: 'cat',   name: 'Статуя кота-капиталиста в монокле', icon: '🎩', mult: 1.3  },
+  { item: 'gear',  name: 'Запасная челюсть робота-садовника', icon: '🦷', mult: 1.25 },
+  { item: 'mug',   name: 'Кружка «Лучший 3D-мастер»',        icon: '☕', mult: 1.2  },
+  { item: 'vase',  name: 'Ваза для неудачных экспериментов',  icon: '🧪', mult: 1.2  },
+  { item: 'drone', name: 'Летающий чайник для бабушки',       icon: '🫖', mult: 1.2  }
+];
+
+const UPGRADES = {
+  turbo1:    { name: 'Турбо-сопло I',         icon: '🔥', price: 110, desc: 'Печать быстрее на 30%', req: null },
+  turbo2:    { name: 'Турбо-сопло II',        icon: '⚡', price: 240, desc: 'Ещё +30% скорости (нужно Турбо I)', req: 'turbo1' },
+  doser:     { name: 'Умный дозатор',         icon: '🧮', price: 130, desc: '−25% расхода пластика', req: null },
+  thermobed: { name: 'Термостол 300×300',     icon: '🌡️', price: 140, desc: '+10% к цене обычных заказов, открывает Ядро «Омега»', req: null },
+  showcase:  { name: 'Витрина и кофемашина',  icon: '☕', price: 170, desc: '+25% к награде обычных заказов, клиенты приходят чаще', req: null },
+  quantum:   { name: 'Квантовый Экструдер',   icon: '🌀', price: 500, desc: 'Печать ×2 и элитные заказы с наградой ×2.5', req: 'finale' }
+};
+
+/* ---------------- Состояние и сохранение ---------------- */
+const SAVE_KEY = 'szs3d_save_v1';
+const defaultState = () => ({
+  money: 120,
+  plastic: { pla: 220, petg: 80, lum: 0 },
+  upgrades: { turbo1: false, turbo2: false, doser: false, thermobed: false, showcase: false, quantum: false },
+  completedOrders: 0,
+  level: 1,
+  story: { stage: 0, kimDone: false, ringDone: false, omegaDone: false, finale: false },
+  muted: false,
+  tutorialDone: false
+});
+let state = defaultState();
+
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    const base = defaultState();
+    state = Object.assign(base, d);
+    state.plastic = Object.assign({ pla: 0, petg: 0, lum: 0 }, d.plastic || {});
+    state.upgrades = Object.assign(defaultState().upgrades, d.upgrades || {});
+    state.story = Object.assign(defaultState().story, d.story || {});
+  } catch (e) { state = defaultState(); }
+}
+
+/* ---------------- Звук (WebAudio, процедурный) ---------------- */
+class AudioEngine {
+  constructor() {
+    this.ctx = null; this.master = null; this.muted = false; this.hum = null;
+  }
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.5;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+  setMuted(m) {
+    this.muted = m;
+    if (this.master) this.master.gain.value = m ? 0 : 0.5;
+    if (!this.ctx) return;
+    // при выключении звука приостанавливаем весь AudioContext (пауза),
+    // при включении — возобновляем
+    if (m) {
+      if (this.ctx.state === 'running') this.ctx.suspend();
+    } else if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  }
+  tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, glideTo = null) {
+    if (!this.ctx || this.muted) return;
+    const t0 = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t0 + dur);
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(this.master);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  click() { this.ensure(); this.tone(880, 0.06, 'square', 0.05); }
+  ding() { this.ensure(); this.tone(1318, 0.4, 'sine', 0.2); this.tone(1760, 0.5, 'sine', 0.14, 0.08); }
+  cash() {
+    this.ensure();
+    [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.35, 'triangle', 0.15, i * 0.07));
+  }
+  beep() { this.ensure(); for (let i = 0; i < 3; i++) this.tone(988, 0.12, 'square', 0.14, i * 0.18); }
+  mystic() {
+    this.ensure();
+    [110, 164.8, 220, 277.2].forEach((f, i) => this.tone(f, 2.4, 'sine', 0.08, i * 0.13));
+    this.tone(55, 3.0, 'sine', 0.11);
+  }
+  fanfare() {
+    this.ensure();
+    [[523, 0], [659, 0.15], [784, 0.3], [1046, 0.45], [784, 0.7], [1046, 0.85], [1318, 1.0]]
+      .forEach(([f, d]) => this.tone(f, 0.5, 'triangle', 0.17, d));
+    this.tone(1318, 1.4, 'sine', 0.11, 1.15);
+  }
+  startHum() {
+    this.ensure();
+    if (!this.ctx || this.hum) return;
+    const o1 = this.ctx.createOscillator();
+    const o2 = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    const f = this.ctx.createBiquadFilter();
+    o1.type = 'sawtooth'; o1.frequency.value = 57;
+    o2.type = 'square'; o2.frequency.value = 86;
+    f.type = 'lowpass'; f.frequency.value = 230;
+    g.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master);
+    o1.start(); o2.start();
+    g.gain.linearRampToValueAtTime(0.05, this.ctx.currentTime + 0.4);
+    this.hum = { o1, o2, g };
+  }
+  updateHum(progress) {
+    if (this.hum && this.ctx) {
+      const w = 57 + Math.sin(progress * Math.PI * 6) * 22;
+      this.hum.o1.frequency.value = w;
+      this.hum.o2.frequency.value = w * 1.5 + 8;
+    }
+  }
+  stopHum() {
+    if (this.hum && this.ctx) {
+      const { o1, o2, g } = this.hum;
+      this.hum = null;
+      g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.3);
+      setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) { /* ignore */ } }, 400);
+    }
+  }
+}
+const audio = new AudioEngine();
+document.addEventListener('pointerdown', () => audio.ensure());
+
+/* ---------------- Рендерер, сцена, камера ---------------- */
+const container = $('scene-container');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0c12);
+scene.fog = new THREE.Fog(0x0a0c12, 18, 42);
+
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+const CAM_HOME = {
+  pos: new THREE.Vector3(5.0, 4.3, 6.6),
+  target: new THREE.Vector3(0, 1.0, -0.4)
+};
+camera.position.copy(CAM_HOME.pos);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(CAM_HOME.target);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 2.6;
+controls.maxDistance = 16;
+controls.minPolarAngle = 0.1;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.enablePan = true;
+controls.panSpeed = 0.6;
+
+const FOCUS = {
+  printer: { pos: new THREE.Vector3(2.7, 2.1, 1.6), target: new THREE.Vector3(0.5, 0.9, -1.0) },
+  counter: { pos: new THREE.Vector3(-1.9, 1.8, 4.3), target: new THREE.Vector3(-3.4, 1.15, 1.2) },
+  finale:  { pos: new THREE.Vector3(0.0, 6.0, 9.6), target: new THREE.Vector3(0, 1.2, 0) }
+};
+
+let camAnim = null;
+function focusOn(pos, target, dur = 1.6) {
+  camAnim = {
+    t: 0, dur,
+    fromPos: camera.position.clone(), toPos: pos.clone(),
+    fromTgt: controls.target.clone(), toTgt: target.clone()
+  };
+  controls.enabled = false;
+}
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (camAnim) { camAnim = null; controls.enabled = true; }
+});
+$('camResetBtn').addEventListener('click', () => { audio.click(); focusOn(CAM_HOME.pos, CAM_HOME.target, 1.2); });
+
+/* ---------------- Свет ---------------- */
+scene.add(new THREE.HemisphereLight(0x8090b0, 0x2a2016, 0.55));
+
+const keyLight = new THREE.DirectionalLight(0xffd9a6, 1.7);
+keyLight.position.set(6, 9, 4);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.left = -10;
+keyLight.shadow.camera.right = 10;
+keyLight.shadow.camera.top = 10;
+keyLight.shadow.camera.bottom = -10;
+keyLight.shadow.camera.near = 2;
+keyLight.shadow.camera.far = 25;
+keyLight.shadow.bias = -0.0004;
+scene.add(keyLight);
+
+const ceilingWarm = new THREE.PointLight(0xffc98a, 30, 18, 2);
+ceilingWarm.position.set(0, 3.3, 0.5);
+scene.add(ceilingWarm);
+
+const rimCyan = new THREE.PointLight(0x22d3ee, 26, 16, 2);
+rimCyan.position.set(-5.5, 3.0, -3.2);
+scene.add(rimCyan);
+
+const rimMagenta = new THREE.PointLight(0xc026d3, 18, 14, 2);
+rimMagenta.position.set(5.5, 2.8, -3.2);
+scene.add(rimMagenta);
+
+/* ---------------- Процедурные текстуры ---------------- */
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+function toTex(c) {
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function concreteTexture() {
+  const [c, g] = makeCanvas(512, 512);
+  g.fillStyle = '#31363f';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 2600; i++) {
+    g.fillStyle = `rgba(${140 + Math.random() * 60 | 0},${150 + Math.random() * 60 | 0},${165 + Math.random() * 60 | 0},${rand(0.02, 0.08)})`;
+    g.fillRect(Math.random() * 512, Math.random() * 512, rand(1, 3), rand(1, 3));
+  }
+  for (let i = 0; i < 8; i++) {
+    g.fillStyle = `rgba(10,12,16,${rand(0.05, 0.14)})`;
+    g.beginPath();
+    g.arc(Math.random() * 512, Math.random() * 512, rand(20, 70), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.strokeStyle = 'rgba(150,170,190,0.2)';
+  g.lineWidth = 2;
+  for (let i = 0; i <= 4; i++) {
+    g.beginPath(); g.moveTo(i * 128, 0); g.lineTo(i * 128, 512); g.stroke();
+    g.beginPath(); g.moveTo(0, i * 128); g.lineTo(512, i * 128); g.stroke();
+  }
+  const t = toTex(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(6, 4);
+  return t;
+}
+
+function bedGridTexture() {
+  const [c, g] = makeCanvas(256, 256);
+  g.fillStyle = '#171b22';
+  g.fillRect(0, 0, 256, 256);
+  g.strokeStyle = 'rgba(34,211,238,0.28)';
+  g.lineWidth = 1.5;
+  for (let i = 0; i <= 8; i++) {
+    g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, 256); g.stroke();
+    g.beginPath(); g.moveTo(0, i * 32); g.lineTo(256, i * 32); g.stroke();
+  }
+  g.strokeStyle = 'rgba(34,211,238,0.6)';
+  g.lineWidth = 4;
+  g.strokeRect(4, 4, 248, 248);
+  return toTex(c);
+}
+
+function glowTexture() {
+  const [c, g] = makeCanvas(64, 64);
+  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return toTex(c);
+}
+
+function signTexture() {
+  const [c, g] = makeCanvas(1024, 256);
+  g.clearRect(0, 0, 1024, 256);
+  g.font = '900 118px "Segoe UI", Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowColor = '#22d3ee';
+  g.shadowBlur = 38;
+  g.fillStyle = '#22d3ee';
+  g.fillText('СЛОЙ ЗА СЛОЕМ', 512, 128);
+  g.shadowBlur = 10;
+  g.fillStyle = '#b8f4ff';
+  g.fillText('СЛОЙ ЗА СЛОЕМ', 512, 128);
+  return toTex(c);
+}
+
+function coinTexture(txt) {
+  const cacheKey = 'coin_' + txt;
+  if (coinTexture.cache[cacheKey]) return coinTexture.cache[cacheKey];
+  const [c, g] = makeCanvas(160, 80);
+  g.font = '900 46px "Segoe UI", Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.shadowColor = '#ffb020';
+  g.shadowBlur = 16;
+  g.fillStyle = '#ffd166';
+  g.strokeStyle = 'rgba(120,60,0,0.9)';
+  g.lineWidth = 3;
+  g.strokeText(txt, 80, 42);
+  g.fillText(txt, 80, 42);
+  const t = toTex(c);
+  coinTexture.cache[cacheKey] = t;
+  return t;
+}
+coinTexture.cache = {};
+
+const glowTex = glowTexture();
+const bedTex = bedGridTexture();
+
+/* ---------------- Материалы и примитивы ---------------- */
+function M(color, rough = 0.6, metal = 0.1, extra = {}) {
+  return new THREE.MeshStandardMaterial(Object.assign({ color, roughness: rough, metalness: metal }, extra));
+}
+function PM(pKey, extra = {}) {
+  const p = PLASTICS[pKey];
+  return new THREE.MeshStandardMaterial(Object.assign({
+    color: p.color, roughness: p.rough, metalness: p.metal,
+    emissive: p.glow, emissiveIntensity: p.glow ? 0.5 : 0
+  }, extra));
+}
+function mesh(geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+function addGlow(group, color, size, y) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color, transparent: true, opacity: 0.45,
+    depthWrite: false, blending: THREE.AdditiveBlending
+  }));
+  s.scale.setScalar(size);
+  s.position.y = y;
+  group.add(s);
+  return s;
+}
+
+/* ---------------- Мастерская ---------------- */
+const ROOM = { x: 14, z: 8, h: 3.6 };
+
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROOM.x, ROOM.z),
+  new THREE.MeshStandardMaterial({ map: concreteTexture(), roughness: 0.9, metalness: 0.05 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M(0x07080c, 1, 0));
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.03;
+scene.add(ground);
+
+const wallMat = M(0x3a4150, 0.92, 0.05);
+const wallBack = new THREE.Mesh(new THREE.BoxGeometry(ROOM.x, ROOM.h, 0.2), wallMat);
+wallBack.position.set(0, ROOM.h / 2, -4.1);
+wallBack.receiveShadow = true;
+scene.add(wallBack);
+
+const wallFront = new THREE.Mesh(new THREE.BoxGeometry(ROOM.x, ROOM.h, 0.2), M(0x333a47, 0.92, 0.05));
+wallFront.position.set(0, ROOM.h / 2, 4.1);
+wallFront.receiveShadow = true;
+scene.add(wallFront);
+
+const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.2, ROOM.h, ROOM.z), wallMat);
+wallLeft.position.set(-7.1, ROOM.h / 2, 0);
+wallLeft.receiveShadow = true;
+scene.add(wallLeft);
+
+const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.2, ROOM.h, ROOM.z), wallMat);
+wallRight.position.set(7.1, ROOM.h / 2, 0);
+wallRight.receiveShadow = true;
+scene.add(wallRight);
+
+// неоновые плинтусы
+function neonStrip(w, d, x, y, z, color) {
+  const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), new THREE.MeshBasicMaterial({ color }));
+  s.position.set(x, y, z);
+  scene.add(s);
+  return s;
+}
+neonStrip(ROOM.x - 0.5, 0.05, 0, 0.05, -3.97, 0x22d3ee);
+neonStrip(0.05, ROOM.z - 0.5, -6.97, 0.05, 0, 0x22d3ee);
+neonStrip(0.05, ROOM.z - 0.5, 6.97, 0.05, 0, 0xc026d3);
+
+// неоновая вывеска на задней стене
+const sign = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.6, 0.9),
+  new THREE.MeshBasicMaterial({ map: signTexture(), transparent: true })
+);
+sign.position.set(1.4, 2.85, -3.98);
+scene.add(sign);
+
+// ---- стеллаж с катушками ----
+function buildShelf() {
+  const g = new THREE.Group();
+  g.position.set(-3.4, 0, -3.55);
+  const frameMat = M(0x2f3743, 0.5, 0.5);
+  const boardMat = M(0x3d4855, 0.7, 0.25);
+  for (const sx of [-1.5, 1.5]) {
+    const up = mesh(new THREE.BoxGeometry(0.07, 2.05, 0.07), frameMat, sx, 1.025, 0);
+    g.add(up);
+  }
+  for (const y of [0.45, 1.05, 1.65]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.045, 0.55), boardMat);
+    b.position.set(0, y, 0);
+    b.receiveShadow = true;
+    g.add(b);
+  }
+  const SPOOL_COLORS = [0xff7b1c, 0x22d3ee, 0xe14eff, 0x7bff4f, 0xffd166, 0xe8e8e8, 0xff4f6f, 0x4f8cff, 0x9d4edd, 0x2dd4bf];
+  function makeSpool(color) {
+    const sp = new THREE.Group();
+    const fil = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1 });
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(0.125, 0.07, 10, 26), fil);
+    torus.castShadow = true;
+    sp.add(torus);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.15, 14), M(0x22262e, 0.5, 0.3));
+    hub.rotation.x = Math.PI / 2;
+    sp.add(hub);
+    return sp;
+  }
+  const rows = [
+    { y: 0.68, xs: [-4.4, -3.85, -3.3, -2.75], z: 0.05 },
+    { y: 1.28, xs: [-4.2, -3.6, -3.0, -2.5], z: -0.08 },
+    { y: 1.88, xs: [-4.0, -3.3], z: 0.05 }
+  ];
+  let ci = 0;
+  for (const row of rows) {
+    for (const x of row.xs) {
+      const sp = makeSpool(SPOOL_COLORS[ci % SPOOL_COLORS.length]);
+      ci++;
+      sp.position.set(x, row.y, row.z);
+      g.add(sp);
+    }
+  }
+  const box = mesh(new THREE.BoxGeometry(0.5, 0.22, 0.35), M(0xc2571f, 0.6, 0.2), -2.6, 1.99, 0);
+  g.add(box);
+  scene.add(g);
+}
+buildShelf();
+
+// ---- рабочий стол ----
+function buildWorktable() {
+  const g = new THREE.Group();
+  g.position.set(5.7, 0, -1.3);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 2.3), M(0x4a3b2a, 0.8, 0.05));
+  top.position.y = 0.86;
+  top.receiveShadow = true;
+  top.castShadow = true;
+  g.add(top);
+  const legMat = M(0x22262e, 0.6, 0.4);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const leg = mesh(new THREE.BoxGeometry(0.07, 0.85, 0.07), legMat, sx * 0.48, 0.425, sz * 1.05);
+    g.add(leg);
+  }
+  g.add(mesh(new THREE.BoxGeometry(0.38, 0.2, 0.26), M(0xb0491f, 0.55, 0.25), -0.25, 0.99, -0.6));
+  const mug = mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.1, 14), M(0xe8e8e8, 0.7, 0.05), 0.25, 0.94, 0.45);
+  g.add(mug);
+  const spoolHolder = new THREE.Group();
+  const rod = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 10), M(0x8f98a6, 0.35, 0.8), 0.2, 1.04, -0.15);
+  rod.rotation.x = Math.PI / 2;
+  spoolHolder.add(rod);
+  const spool = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.06, 10, 24), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.4 }));
+  spool.position.set(0.2, 1.04, -0.02);
+  spoolHolder.add(spool);
+  g.add(spoolHolder);
+  scene.add(g);
+}
+buildWorktable();
+
+// ---- прилавок ----
+function buildCounter() {
+  const g = new THREE.Group();
+  g.position.set(-3.4, 0, 1.2);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.95, 0.62), M(0x2d3440, 0.7, 0.2));
+  body.position.y = 0.475;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.06, 0.78), M(0x4a3b2a, 0.75, 0.1));
+  top.position.y = 1.0;
+  top.castShadow = true;
+  g.add(top);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.025, 0.02), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+  strip.position.set(0, 0.78, 0.32);
+  g.add(strip);
+  const reg = mesh(new THREE.BoxGeometry(0.3, 0.18, 0.26), M(0x1c2027, 0.5, 0.35), -0.85, 1.13, 0);
+  g.add(reg);
+  const regScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.12), new THREE.MeshBasicMaterial({ color: 0x0e7f9e }));
+  regScreen.position.set(-0.85, 1.2, 0.14);
+  regScreen.rotation.x = -0.5;
+  g.add(regScreen);
+  const cup = mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.1, 12), M(0xe8e8e8, 0.7, 0.05), 0.75, 1.08, 0.12);
+  g.add(cup);
+  const vaseSmall = mesh(new THREE.LatheGeometry(
+    [new THREE.Vector2(0.01, 0), new THREE.Vector2(0.06, 0.02), new THREE.Vector2(0.045, 0.09), new THREE.Vector2(0.06, 0.13)],
+    16
+  ), PM('pla', { side: THREE.DoubleSide }), 0.4, 1.03, 0.05);
+  g.add(vaseSmall);
+  scene.add(g);
+}
+buildCounter();
+
+// ---- дверь ----
+function buildDoor() {
+  const g = new THREE.Group();
+  g.position.set(3.5, 0, 3.92);
+  const frameMat = M(0x2f3743, 0.6, 0.4);
+  for (const sx of [-0.55, 0.55]) {
+    g.add(mesh(new THREE.BoxGeometry(0.12, 2.2, 0.14), frameMat, sx, 1.1, 0));
+  }
+  g.add(mesh(new THREE.BoxGeometry(1.2, 0.12, 0.14), frameMat, 0, 2.24, 0));
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.08, 0.06), M(0x4a3b2a, 0.75, 0.05));
+  panel.position.set(0, 1.06, 0.03);
+  panel.castShadow = true;
+  g.add(panel);
+  const win = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.6), new THREE.MeshStandardMaterial({ color: 0x0d1b26, roughness: 0.2, metalness: 0.4 }));
+  win.position.set(0, 1.5, 0.065);
+  g.add(win);
+  const handle = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.14, 10), M(0xd4a017, 0.3, 0.8), -0.36, 1.02, 0.09);
+  handle.rotation.x = Math.PI / 2;
+  g.add(handle);
+  scene.add(g);
+}
+buildDoor();
+
+// ---- скрытая подсветка подвала (финал) ----
+const basement = new THREE.Group();
+basement.visible = false;
+scene.add(basement);
+function basementStrip(w, d, x, z) {
+  const s = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), new THREE.MeshBasicMaterial({ color: 0x9d4edd }));
+  s.position.set(x, 0.02, z);
+  basement.add(s);
+}
+basementStrip(ROOM.x - 1, 0.06, 0, -3.5);
+basementStrip(ROOM.x - 1, 0.06, 0, 3.5);
+basementStrip(0.06, ROOM.z - 1, -6.5, 0);
+basementStrip(0.06, ROOM.z - 1, 6.5, 0);
+const basementLight = new THREE.PointLight(0xb249f8, 0, 22, 2);
+basementLight.position.set(0, 0.6, 0);
+scene.add(basementLight);
+
+/* ---------------- Принтер ---------------- */
+const PRINTER = { x: 0.5, z: -1.0 };
+const BED_TOP = 0.655;
+const GANTRY_IDLE_Y = 1.59;
+
+let gantry, carriage, nozzleMesh, nozzleLight, hotRing, lcdCtx, lcdTex;
+
+function buildPrinter() {
+  const g = new THREE.Group();
+  g.position.set(PRINTER.x, 0, PRINTER.z);
+  const dark = M(0x1c2027, 0.55, 0.35);
+  const frameMat = M(0x8f98a6, 0.35, 0.75);
+  const brass = M(0xb8860b, 0.35, 0.85);
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 1.5), dark);
+  base.position.y = 0.12;
+  base.castShadow = true;
+  base.receiveShadow = true;
+  g.add(base);
+
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    g.add(mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.05, 12), M(0x0f1116, 0.8, 0.2), sx * 0.76, 0.025, sz * 0.66));
+  }
+
+  // LCD-экран с процедурной текстурой
+  const [lc, lctx] = makeCanvas(256, 128);
+  lcdCtx = lctx;
+  lcdTex = toTex(lc);
+  const lcdMats = [
+    M(0x10131a, 0.6, 0.2), M(0x10131a, 0.6, 0.2), M(0x10131a, 0.6, 0.2),
+    M(0x10131a, 0.6, 0.2), new THREE.MeshBasicMaterial({ map: lcdTex }), M(0x10131a, 0.6, 0.2)
+  ];
+  const lcd = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.03), lcdMats);
+  lcd.position.set(0.55, 0.26, 0.76);
+  lcd.rotation.x = -0.55;
+  g.add(lcd);
+  const knob = mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.025, 14), frameMat, 0.3, 0.26, 0.79);
+  knob.rotation.z = Math.PI / 2;
+  g.add(knob);
+
+  // нагревательный стол
+  g.add(mesh(new THREE.BoxGeometry(0.3, 0.36, 0.24), dark, 0, 0.44, -0.36));
+  const bedPlate = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.05, 1.04), M(0x22262e, 0.4, 0.6));
+  bedPlate.position.y = 0.62;
+  bedPlate.receiveShadow = true;
+  g.add(bedPlate);
+  const bedSurface = new THREE.Mesh(
+    new THREE.BoxGeometry(0.98, 0.014, 0.98),
+    new THREE.MeshStandardMaterial({ map: bedTex, roughness: 0.5, metalness: 0.3 })
+  );
+  bedSurface.position.y = BED_TOP - 0.002;
+  bedSurface.receiveShadow = true;
+  g.add(bedSurface);
+
+  // 4 вертикальные стойки
+  const postGeo = new THREE.BoxGeometry(0.06, 1.72, 0.06);
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const post = mesh(postGeo, frameMat, sx * 0.72, 1.1, sz * 0.62);
+    g.add(post);
+  }
+  // верхняя рама
+  const barX = new THREE.BoxGeometry(1.5, 0.05, 0.05);
+  const barZ = new THREE.BoxGeometry(0.05, 0.05, 1.3);
+  for (const sz of [-0.62, 0.62]) g.add(mesh(barX, frameMat, 0, 1.975, sz));
+  for (const sx of [-0.72, 0.72]) g.add(mesh(barZ, frameMat, sx, 1.975, 0));
+  const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.012, 1.1), new THREE.MeshBasicMaterial({ color: 0x1f6f8f }));
+  ledStrip.position.y = 1.94;
+  g.add(ledStrip);
+
+  // гантрия (движется по Z) + каретка (движется по X)
+  gantry = new THREE.Group();
+  gantry.position.set(0, GANTRY_IDLE_Y, 0);
+  g.add(gantry);
+  for (const sx of [-0.72, 0.72]) {
+    gantry.add(mesh(new THREE.BoxGeometry(0.1, 0.17, 0.1), dark, sx, 0, 0));
+  }
+  gantry.add(mesh(new THREE.BoxGeometry(1.44, 0.07, 0.06), frameMat, 0, 0, 0));
+
+  carriage = new THREE.Group();
+  gantry.add(carriage);
+  carriage.add(mesh(new THREE.BoxGeometry(0.15, 0.2, 0.13), dark, 0, -0.02, 0));
+  carriage.add(mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.09, 14), frameMat, 0, -0.16, 0));
+  const fan = mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 14), M(0x2a313c, 0.5, 0.3), 0.06, -0.12, 0);
+  fan.rotation.z = Math.PI / 2;
+  carriage.add(fan);
+  nozzleMesh = mesh(new THREE.ConeGeometry(0.02, 0.05, 12), brass, 0, -0.225, 0);
+  nozzleMesh.rotation.x = Math.PI;
+  carriage.add(nozzleMesh);
+
+  nozzleLight = new THREE.PointLight(0xff8c3a, 0, 1.8, 2);
+  nozzleLight.position.set(0, -0.24, 0);
+  carriage.add(nozzleLight);
+
+  // светящееся кольцо «горячего слоя»
+  hotRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.3, 0.018, 10, 44),
+    new THREE.MeshBasicMaterial({ color: 0xff7b1c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  hotRing.rotation.x = Math.PI / 2;
+  hotRing.visible = false;
+  g.add(hotRing);
+
+  scene.add(g);
+}
+buildPrinter();
+
+function drawLCD(mode, pct = 0, plasticName = '') {
+  const g = lcdCtx;
+  g.fillStyle = '#05131c';
+  g.fillRect(0, 0, 256, 128);
+  g.strokeStyle = '#0e3a4a';
+  g.lineWidth = 6;
+  g.strokeRect(3, 3, 250, 122);
+  g.textAlign = 'center';
+  if (mode === 'idle') {
+    g.fillStyle = '#19e0ff';
+    g.font = 'bold 30px monospace';
+    g.fillText('ГОТОВ', 128, 56);
+    g.fillStyle = '#0e7f9e';
+    g.font = '17px monospace';
+    g.fillText('СЛОЙ ЗА СЛОЕМ', 128, 92);
+  } else if (mode === 'print') {
+    g.fillStyle = '#19e0ff';
+    g.font = 'bold 27px monospace';
+    g.fillText('ПЕЧАТЬ ' + Math.floor(pct * 100) + '%', 128, 48);
+    g.fillStyle = '#0e2a3a';
+    g.fillRect(28, 66, 200, 18);
+    g.fillStyle = '#19e0ff';
+    g.fillRect(28, 66, 200 * pct, 18);
+    g.fillStyle = '#0e9fc0';
+    g.font = '15px monospace';
+    g.fillText(plasticName, 128, 110);
+  } else if (mode === 'done') {
+    g.fillStyle = '#ffd166';
+    g.font = 'bold 32px monospace';
+    g.fillText('ГОТОВО!', 128, 60);
+    g.fillStyle = '#b8860b';
+    g.font = '16px monospace';
+    g.fillText('ВЫДАЙТЕ ЗАКАЗ', 128, 95);
+  }
+  lcdTex.needsUpdate = true;
+}
+drawLCD('idle');
+
+/* ---------------- Плоскость послойной печати ---------------- */
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), BED_TOP);
+
+/* ---------------- Процедурные модели предметов ---------------- */
+function buildOrganizer(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  const t = 0.028, s = 0.36, h = 0.19;
+  g.add(mesh(new THREE.BoxGeometry(s, 0.05, s), pm, 0, 0.025, 0));
+  g.add(mesh(new THREE.BoxGeometry(s, h, t), pm, 0, 0.05 + h / 2, -(s - t) / 2));
+  g.add(mesh(new THREE.BoxGeometry(s, h, t), pm, 0, 0.05 + h / 2, (s - t) / 2));
+  g.add(mesh(new THREE.BoxGeometry(t, h, s - 2 * t), pm, -(s - t) / 2, 0.05 + h / 2, 0));
+  g.add(mesh(new THREE.BoxGeometry(t, h, s - 2 * t), pm, (s - t) / 2, 0.05 + h / 2, 0));
+  g.add(mesh(new THREE.BoxGeometry(s - 2 * t, h, 0.02), pm, 0, 0.05 + h / 2, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.02, h, s - 2 * t), pm, 0, 0.05 + h / 2, 0));
+  return g;
+}
+
+function gearShape(teeth = 10, rOuter = 0.33, rInner = 0.24) {
+  const s = new THREE.Shape();
+  const step = (Math.PI * 2) / teeth;
+  let first = true;
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    const pts = [
+      [a + step * 0.02, rInner],
+      [a + step * 0.18, rInner],
+      [a + step * 0.32, rOuter],
+      [a + step * 0.5, rOuter],
+      [a + step * 0.68, rOuter],
+      [a + step * 0.82, rInner]
+    ];
+    for (const [ang, r] of pts) {
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r;
+      if (first) { s.moveTo(x, y); first = false; }
+      else s.lineTo(x, y);
+    }
+  }
+  s.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, 0.13, 0, Math.PI * 2, true);
+  s.holes.push(hole);
+  return s;
+}
+
+function buildGear(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  // зубчатый диск через ExtrudeGeometry: профиль-шестерня + фаска + отверстие
+  const geo = new THREE.ExtrudeGeometry(gearShape(), {
+    depth: 0.085, bevelEnabled: true,
+    bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2, curveSegments: 16
+  });
+  const plate = new THREE.Mesh(geo, pm);
+  plate.rotation.x = -Math.PI / 2;
+  plate.position.y = 0.012; // толщина фаски, чтобы диск лёг на стол
+  plate.castShadow = true;
+  g.add(plate);
+  const H = 0.085 + 0.024; // глубина + две фаски
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const spoke = mesh(new THREE.BoxGeometry(0.17, H + 0.02, 0.055), pm, Math.cos(a) * 0.155, H / 2, Math.sin(a) * 0.155);
+    spoke.rotation.y = -a;
+    g.add(spoke);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(0.075, 0.075, H + 0.04, 18), pm, 0, (H + 0.04) / 2, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, H + 0.06, 14), M(0x20242c, 0.4, 0.6), 0, (H + 0.06) / 2, 0));
+  return g;
+}
+
+function buildVase(p) {
+  const g = new THREE.Group();
+  const pm = PM(p, { side: THREE.DoubleSide });
+  const prof = [
+    [0.015, 0], [0.09, 0.01], [0.14, 0.06], [0.17, 0.13], [0.15, 0.20],
+    [0.10, 0.27], [0.09, 0.33], [0.12, 0.40], [0.145, 0.47], [0.135, 0.50]
+  ].map(([r, y]) => new THREE.Vector2(r, y));
+  g.add(mesh(new THREE.LatheGeometry(prof, 42), pm, 0, 0, 0));
+  const ribRs = [0.168, 0.152, 0.092, 0.123, 0.144];
+  const ribYs = [0.13, 0.20, 0.27, 0.40, 0.47];
+  for (let i = 0; i < ribRs.length; i++) {
+    const rib = mesh(new THREE.TorusGeometry(ribRs[i], 0.012, 8, 40), PM(p), 0, ribYs[i], 0);
+    rib.rotation.x = Math.PI / 2;
+    g.add(rib);
+  }
+  return g;
+}
+
+function buildMug(p) {
+  const g = new THREE.Group();
+  const pm = PM(p, { side: THREE.DoubleSide });
+  const prof = [
+    new THREE.Vector2(0.048, 0), new THREE.Vector2(0.085, 0.004),
+    new THREE.Vector2(0.092, 0.05), new THREE.Vector2(0.088, 0.13),
+    new THREE.Vector2(0.095, 0.165), new THREE.Vector2(0.093, 0.175)
+  ];
+  g.add(mesh(new THREE.LatheGeometry(prof, 30), pm, 0, 0, 0));
+  const rim = mesh(new THREE.TorusGeometry(0.09, 0.008, 8, 28), M(0xd4a017, 0.3, 0.8), 0, 0.175, 0);
+  rim.rotation.x = Math.PI / 2;
+  g.add(rim);
+  const handle = mesh(new THREE.TorusGeometry(0.042, 0.011, 8, 22, Math.PI * 1.25), PM(p), 0.093, 0.095, 0);
+  handle.rotation.set(0, Math.PI / 2, -Math.PI / 2.6);
+  g.add(handle);
+  // «медаль» лучшего мастера
+  const badge = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.008, 16), M(0xd4a017, 0.3, 0.7, { emissive: 0x664400, emissiveIntensity: 0.4 }), 0.05, 0.09, 0.075);
+  badge.rotation.x = Math.PI / 2;
+  g.add(badge);
+  return g;
+}
+
+function buildCat(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  g.add(mesh(new THREE.CapsuleGeometry(0.13, 0.16, 6, 14), pm, 0, 0.2, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.115, 18, 14), pm, 0, 0.42, 0.01));
+  for (const sx of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(0.042, 0.075, 4), pm, sx * 0.065, 0.52, 0);
+    ear.rotation.z = -sx * 0.22;
+    g.add(ear);
+  }
+  const dark = M(0x1a1d24, 0.35, 0.3);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.014, 8, 8), dark, sx * 0.045, 0.44, 0.1));
+  }
+  const muzzle = mesh(new THREE.SphereGeometry(0.05, 12, 10), M(0xf5f0e6, 0.7), 0, 0.4, 0.09);
+  muzzle.scale.set(1, 0.8, 0.9);
+  g.add(muzzle);
+  g.add(mesh(new THREE.SphereGeometry(0.012, 8, 8), M(0xd66f6f, 0.6), 0, 0.425, 0.135));
+  const tail = mesh(new THREE.TorusGeometry(0.09, 0.024, 8, 24, Math.PI * 1.15), pm, -0.1, 0.13, -0.09);
+  tail.rotation.set(Math.PI / 2.2, 0.4, 0.9);
+  g.add(tail);
+  const black = M(0x14161c, 0.4, 0.25);
+  g.add(mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.014, 20), black, 0, 0.505, -0.01));
+  g.add(mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.105, 20), black, 0, 0.56, -0.01));
+  g.add(mesh(new THREE.CylinderGeometry(0.098, 0.098, 0.02, 20), M(0xd4a017, 0.35, 0.6), 0, 0.525, -0.01));
+  const tie = mesh(new THREE.ConeGeometry(0.035, 0.09, 4), M(0xc23b3b, 0.5), 0, 0.315, 0.115);
+  tie.rotation.x = Math.PI;
+  g.add(tie);
+  g.add(mesh(new THREE.BoxGeometry(0.035, 0.03, 0.02), M(0x9f2d2d, 0.5), 0, 0.355, 0.115));
+  // монокль: золотая оправа вокруг правого глаза
+  const monocle = mesh(new THREE.TorusGeometry(0.024, 0.005, 8, 20), M(0xd4a017, 0.3, 0.8), 0.045, 0.44, 0.112);
+  g.add(monocle);
+  g.add(mesh(new THREE.CircleGeometry(0.02, 16), new THREE.MeshStandardMaterial({ color: 0xbfd8e8, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.45 }), 0.045, 0.44, 0.114));
+  return g;
+}
+
+function buildDrone(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  const body = mesh(new THREE.SphereGeometry(0.16, 18, 14), pm, 0, 0.16, 0);
+  body.scale.set(1.25, 0.7, 1.25);
+  g.add(body);
+  g.add(mesh(new THREE.SphereGeometry(0.09, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), M(0x1b2b3a, 0.15, 0.7), 0, 0.2, 0));
+  g.add(mesh(new THREE.SphereGeometry(0.035, 12, 10), M(0x0e1116, 0.2, 0.8), 0, 0.13, 0.2));
+  const led = M(0x39ff88, 0.3, 0, { emissive: 0x39ff88, emissiveIntensity: 1.2 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const ax = Math.cos(a), az = Math.sin(a);
+    const arm = mesh(new THREE.BoxGeometry(0.045, 0.03, 0.19), pm, ax * 0.24, 0.15, az * 0.24);
+    arm.rotation.y = -a;
+    g.add(arm);
+    const ring = mesh(new THREE.TorusGeometry(0.085, 0.014, 8, 28), pm, ax * 0.37, 0.16, az * 0.37);
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+    g.add(mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.012, 18), M(0x2b3542, 0.5, 0.4), ax * 0.37, 0.155, az * 0.37));
+    g.add(mesh(new THREE.SphereGeometry(0.016, 8, 8), led, ax * 0.37, 0.135, az * 0.37));
+  }
+  g.add(mesh(new THREE.BoxGeometry(0.14, 0.03, 0.2), M(0x20242c, 0.5, 0.3), 0, 0.075, 0));
+  return g;
+}
+
+function buildCrystal(p) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.05, 24), M(0x23262e, 0.5, 0.5), 0, 0.025, 0));
+  const emis = PLASTICS[p].glow ? PLASTICS[p].glow : 0x27e0c0;
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: emis, roughness: 0.15, metalness: 0.1,
+    emissive: emis, emissiveIntensity: 1.1, flatShading: true
+  });
+  const crystal = mesh(new THREE.IcosahedronGeometry(0.145, 0), crystalMat, 0, 0.2, 0);
+  crystal.scale.set(0.85, 1.5, 0.85);
+  g.add(crystal);
+  g.add(mesh(new THREE.OctahedronGeometry(0.05, 0), crystalMat, 0, 0.42, 0));
+  addGlow(g, emis, 0.75, 0.24);
+  return g;
+}
+
+function buildKey(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  g.add(mesh(new THREE.BoxGeometry(0.05, 0.34, 0.016), pm, 0, 0.17, 0));
+  g.add(mesh(new THREE.TorusGeometry(0.07, 0.02, 10, 26), pm, 0, 0.385, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.065, 0.025, 0.016), pm, 0.045, 0.055, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.045, 0.02, 0.016), pm, 0.035, 0.025, 0));
+  const runeMat = M(0x22d3ee, 0.3, 0.2, { emissive: 0x22d3ee, emissiveIntensity: 1.4 });
+  for (let i = 0; i < 3; i++) {
+    g.add(mesh(new THREE.BoxGeometry(0.052, 0.02, 0.02), runeMat, 0, 0.13 + i * 0.08, 0));
+  }
+  const ring1 = mesh(new THREE.TorusGeometry(0.05, 0.008, 8, 26), M(0xd4a017, 0.3, 0.8), 0, 0.24, 0);
+  ring1.rotation.x = Math.PI / 2;
+  g.add(ring1);
+  const ring2 = mesh(new THREE.TorusGeometry(0.04, 0.007, 8, 26), runeMat, 0, 0.32, 0);
+  ring2.rotation.x = Math.PI / 2;
+  g.add(ring2);
+  addGlow(g, 0x22d3ee, 0.55, 0.3);
+  g.userData.tick = (t) => {
+    ring1.rotation.set(Math.PI / 2, 0, t * 1.2);
+    ring2.rotation.set(Math.PI / 2, 0, -t * 1.7);
+  };
+  return g;
+}
+
+function buildRing(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  const ring = mesh(new THREE.TorusGeometry(0.185, 0.032, 12, 40), pm, 0, 0.2, 0);
+  ring.rotation.x = Math.PI / 2;
+  g.add(ring);
+  const segMat = M(0x39424f, 0.45, 0.6);
+  const glowMat = M(0x22d3ee, 0.3, 0.2, { emissive: 0x22d3ee, emissiveIntensity: 1.5 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const seg = mesh(new THREE.BoxGeometry(0.09, 0.045, 0.055), segMat, Math.cos(a) * 0.185, 0.2, Math.sin(a) * 0.185);
+    seg.rotation.y = -a;
+    g.add(seg);
+    const ins = mesh(new THREE.BoxGeometry(0.05, 0.02, 0.03), glowMat, Math.cos(a) * 0.185, 0.235, Math.sin(a) * 0.185);
+    ins.rotation.y = -a;
+    g.add(ins);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.05, 20), pm, 0, 0.025, 0));
+  addGlow(g, 0x22d3ee, 0.6, 0.22);
+  g.userData.tick = (t) => { g.rotation.y = t * 0.6; };
+  return g;
+}
+
+function buildOmega(p) {
+  const g = new THREE.Group();
+  const pm = PM(p);
+  g.add(mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.08, 20), pm, 0, 0.04, 0));
+  const mount = mesh(new THREE.TorusGeometry(0.135, 0.02, 10, 32), pm, 0, 0.24, 0);
+  mount.rotation.x = Math.PI / 2;
+  g.add(mount);
+  const coreMat = M(0xff9d3c, 0.25, 0.1, { emissive: 0xff6a00, emissiveIntensity: 1.6 });
+  const core = mesh(new THREE.IcosahedronGeometry(0.095, 0), coreMat, 0, 0.24, 0);
+  g.add(core);
+  const shellMat = M(0x2a3140, 0.3, 0.7, { transparent: true, opacity: 0.35 });
+  const shell = mesh(new THREE.IcosahedronGeometry(0.135, 1), shellMat, 0, 0.24, 0);
+  g.add(shell);
+  const orbitMat = M(0xd4a017, 0.3, 0.8);
+  const orbit1 = mesh(new THREE.TorusGeometry(0.155, 0.008, 8, 40), orbitMat, 0, 0.24, 0);
+  const orbit2 = mesh(new THREE.TorusGeometry(0.17, 0.008, 8, 40), orbitMat, 0, 0.24, 0);
+  g.add(orbit1);
+  g.add(orbit2);
+  const glow = addGlow(g, 0xff7b1c, 0.8, 0.24);
+  g.userData.tick = (t) => {
+    core.rotation.set(t * 0.8, t * 1.1, 0);
+    coreMat.emissiveIntensity = 1.4 + Math.sin(t * 3) * 0.5;
+    glow.material.opacity = 0.5 + Math.sin(t * 3) * 0.18;
+    orbit1.rotation.set(Math.PI / 3, t * 0.9, 0);
+    orbit2.rotation.set(-Math.PI / 3, 0, t * 1.2);
+    shell.rotation.y = -t * 0.4;
+  };
+  return g;
+}
+
+const BUILDERS = {
+  organizer: buildOrganizer,
+  gear: buildGear,
+  vase: buildVase,
+  cat: buildCat,
+  drone: buildDrone,
+  crystal: buildCrystal,
+  key: buildKey,
+  ring: buildRing,
+  omega: buildOmega,
+  mug: buildMug
+};
+
+function buildPrintModel(order) {
+  const g = BUILDERS[order.id](order.plastic);
+  g.scale.setScalar(ITEMS[order.id].scale);
+  const wrap = new THREE.Group();
+  wrap.add(g);
+  wrap.updateMatrixWorld(true);
+  // габариты считаем только по мешам (Sprite-свечение не должно раздувать модель)
+  const box = new THREE.Box3();
+  wrap.traverse((o) => {
+    if (o.isMesh) box.expandByObject(o);
+  });
+  g.position.y = -box.min.y;
+  wrap.updateMatrixWorld(true);
+  wrap.traverse((o) => {
+    if (o.material) {
+      o.material.clippingPlanes = [clipPlane];
+      o.material.clipShadows = true;
+    }
+  });
+  return { group: wrap, height: box.max.y - box.min.y };
+}
+
+function readyGlow(model) {
+  const mats = new Set();
+  model.traverse((o) => {
+    if (o.isMesh && o.material && o.material.emissive) {
+      const m = o.material;
+      if (!m.userData._glowSaved) {
+        m.userData._glowSaved = true;
+        m.userData._baseEmissive = m.emissive.getHex();
+        m.userData._baseIntensity = m.emissiveIntensity;
+      }
+      m.emissive.setHex(0xffa64d);
+      m.emissiveIntensity = 0.35;
+      mats.add(m);
+    }
+  });
+  model.userData.glowMats = Array.from(mats);
+}
+
+/* ---------------- Частицы ---------------- */
+const particles = [];
+function spawnParticle(opts) {
+  let p = particles.find((q) => !q.alive);
+  if (!p) {
+    if (particles.length > 140) return;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    scene.add(s);
+    p = { sprite: s };
+    particles.push(p);
+  }
+  p.alive = true;
+  p.life = 0;
+  p.maxLife = opts.life;
+  p.vel = opts.vel;
+  p.grav = opts.grav || 0;
+  p.baseSize = opts.size;
+  p.baseOpacity = opts.opacity !== undefined ? opts.opacity : 1;
+  p.sprite.material.color.setHex(opts.color);
+  p.sprite.material.blending = opts.normal ? THREE.NormalBlending : THREE.AdditiveBlending;
+  p.sprite.material.opacity = p.baseOpacity;
+  p.sprite.position.copy(opts.pos);
+  p.sprite.scale.setScalar(opts.size);
+  p.sprite.visible = true;
+}
+function updateParticles(dt) {
+  for (const p of particles) {
+    if (!p.alive) continue;
+    p.life += dt;
+    if (p.life >= p.maxLife) {
+      p.alive = false;
+      p.sprite.visible = false;
+      continue;
+    }
+    const k = p.life / p.maxLife;
+    p.vel.y -= p.grav * dt;
+    p.sprite.position.addScaledVector(p.vel, dt);
+    p.sprite.scale.setScalar(p.baseSize * (1 - k * 0.55));
+    p.sprite.material.opacity = p.baseOpacity * (1 - k);
+  }
+}
+
+const coins = [];
+function spawnCoins(worldPos, amount) {
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const isText = i < 2;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: isText ? coinTexture('+' + fmt(amount)) : glowTex,
+      color: isText ? 0xffffff : 0xffd166,
+      transparent: true, depthWrite: false
+    }));
+    sprite.position.copy(worldPos).add(new THREE.Vector3(rand(-0.35, 0.35), rand(0, 0.3), rand(-0.2, 0.2)));
+    sprite.scale.set(isText ? 0.55 : rand(0.12, 0.2), isText ? 0.28 : rand(0.12, 0.2), 1);
+    scene.add(sprite);
+    coins.push({
+      sprite,
+      vel: new THREE.Vector3(rand(-0.4, 0.4), rand(1.1, 1.7), rand(-0.3, 0.3)),
+      life: 0, maxLife: rand(0.9, 1.5)
+    });
+  }
+}
+function updateCoins(dt) {
+  for (let i = coins.length - 1; i >= 0; i--) {
+    const c = coins[i];
+    c.life += dt;
+    if (c.life >= c.maxLife) {
+      scene.remove(c.sprite);
+      c.sprite.material.dispose();
+      coins.splice(i, 1);
+      continue;
+    }
+    const k = c.life / c.maxLife;
+    c.vel.multiplyScalar(1 - 0.8 * dt);
+    c.sprite.position.addScaledVector(c.vel, dt);
+    c.sprite.material.opacity = 1 - k * k;
+  }
+}
+
+function fireworksBurst() {
+  const colors = [0x22d3ee, 0xffd166, 0xe14eff, 0x7bff4f, 0xff7b1c, 0xff4f6f];
+  const pos = new THREE.Vector3(rand(-4, 4), rand(2.2, 3.6), rand(-2.5, 2.5));
+  const color = pick(colors);
+  for (let i = 0; i < 18; i++) {
+    const dir = new THREE.Vector3(rand(-1, 1), rand(-0.2, 1), rand(-1, 1)).normalize();
+    spawnParticle({
+      pos, vel: dir.multiplyScalar(rand(1.5, 3.2)),
+      life: rand(0.7, 1.2), size: rand(0.08, 0.16),
+      color, opacity: 1, grav: 1.8
+    });
+  }
+}
+
+function disposeGroup(g) {
+  g.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (m.map && m.map !== glowTex && m.map !== bedTex) m.map.dispose();
+        m.dispose();
+      }
+    }
+  });
+}
+
+/* ---------------- Клиенты ---------------- */
+const CLIENT_PALETTES = [0x4f8cff, 0xff7b1c, 0x7bff4f, 0xffd166, 0xe14eff, 0xff4f6f, 0x2dd4bf];
+const SKIN = [0xf2c9a0, 0xd9a066, 0x8c5a2b, 0xf5d5b5];
+
+function buildClient(kind) {
+  const group = new THREE.Group();
+  const inner = new THREE.Group();
+  group.add(inner);
+  const coatColor = kind === 'professor' ? 0xe8e8e8 : pick(CLIENT_PALETTES);
+  const coatMat = M(coatColor, 0.7, 0.05);
+  const pants = M(0x2a3140, 0.8, 0.05);
+  const legs = [];
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(sx * 0.075, 0.44, 0);
+    hip.add(mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), pants, 0, -0.21, 0));
+    hip.add(mesh(new THREE.BoxGeometry(0.09, 0.05, 0.14), M(0x14161c, 0.7, 0.1), 0, -0.435, 0.02));
+    inner.add(hip);
+    legs.push(hip);
+  }
+  const torso = mesh(new THREE.CapsuleGeometry(0.17, 0.28, 6, 14), coatMat, 0, 0.72, 0);
+  inner.add(torso);
+  for (const sx of [-1, 1]) {
+    const arm = mesh(new THREE.CapsuleGeometry(0.045, 0.22, 4, 10), coatMat, sx * 0.215, 0.72, 0);
+    arm.rotation.z = sx * 0.14;
+    inner.add(arm);
+  }
+  let headMat;
+  if (kind === 'robot') {
+    headMat = M(0x9aa4b2, 0.35, 0.6);
+    const head = mesh(new THREE.BoxGeometry(0.24, 0.21, 0.22), headMat, 0, 1.06, 0);
+    inner.add(head);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+    visor.position.set(0, 1.07, 0.115);
+    inner.add(visor);
+    const antenna = mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.13, 8), M(0x59636f, 0.4, 0.7), 0.07, 1.22, 0);
+    inner.add(antenna);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff4f6f }));
+    bulb.position.set(0.07, 1.3, 0);
+    inner.add(bulb);
+  } else {
+    headMat = M(kind === 'professor' ? 0xf5d5b5 : pick(SKIN), 0.75, 0.02);
+    const head = mesh(new THREE.SphereGeometry(0.14, 16, 12), headMat, 0, 1.06, 0);
+    inner.add(head);
+    const dark = M(0x1a1d24, 0.35, 0.3);
+    for (const sx of [-1, 1]) {
+      const eye = mesh(new THREE.SphereGeometry(0.016, 8, 8), dark, sx * 0.05, 1.08, 0.12);
+      inner.add(eye);
+    }
+    if (kind === 'professor') {
+      const hair = mesh(new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2.1), M(0xbfc6cf, 0.85), 0, 1.075, -0.01);
+      inner.add(hair);
+      for (const sx of [-1, 1]) {
+        const lens = mesh(new THREE.TorusGeometry(0.045, 0.007, 8, 18), M(0x22262e, 0.4, 0.6), sx * 0.055, 1.07, 0.125);
+        inner.add(lens);
+      }
+      inner.add(mesh(new THREE.BoxGeometry(0.025, 0.012, 0.01), M(0x22262e, 0.4, 0.6), 0, 1.07, 0.128));
+      inner.add(mesh(new THREE.BoxGeometry(0.06, 0.03, 0.02), M(0xc23b3b, 0.5), 0, 0.925, 0.15));
+    } else if (Math.random() < 0.5) {
+      const capMat = M(pick(CLIENT_PALETTES), 0.7, 0.05);
+      const dome = mesh(new THREE.SphereGeometry(0.13, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), capMat, 0, 1.13, 0);
+      inner.add(dome);
+      inner.add(mesh(new THREE.BoxGeometry(0.14, 0.02, 0.1), capMat, 0, 1.16, 0.16));
+    } else {
+      const hair = mesh(new THREE.SphereGeometry(0.145, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), M(pick([0x2c2620, 0x6b4423, 0xd4b26a, 0x8a8f98]), 0.85), 0, 1.09, -0.01);
+      inner.add(hair);
+    }
+  }
+  return { group, inner, legs };
+}
+
+function makeBubble() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 256;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  sprite.scale.set(1.6, 0.8, 1);
+  sprite.position.set(0, 1.82, 0);
+  return { sprite, canvas, tex };
+}
+
+function drawBubble(client) {
+  const { canvas, tex, sprite } = client.bubble;
+  const g = canvas.getContext('2d');
+  g.clearRect(0, 0, 512, 256);
+  rr(g, 8, 8, 496, 240, 30);
+  g.fillStyle = 'rgba(10,14,20,0.9)';
+  g.fill();
+  g.strokeStyle = client.special ? 'rgba(192,132,252,0.9)' : 'rgba(34,211,238,0.8)';
+  g.lineWidth = 5;
+  g.stroke();
+  const o = client.order;
+  g.textBaseline = 'middle';
+  g.font = '88px serif';
+  g.fillStyle = '#ffffff';
+  g.fillText(o.icon, 30, 118);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 33px "Segoe UI", Arial, sans-serif';
+  g.fillText(o.name.length > 24 ? o.name.slice(0, 23) + '…' : o.name, 150, 62);
+  g.fillStyle = '#aeb9c6';
+  g.font = '26px "Segoe UI", Arial, sans-serif';
+  g.fillText(`${PLASTICS[o.plastic].name} · ${o.cost} ед. · 💰${fmt(o.reward)}`, 150, 112);
+  const waiting = client.state === 'waiting';
+  const ratio = waiting && isFinite(client.patience) ? clamp(client.patience / client.maxPatience, 0, 1) : 1;
+  g.fillStyle = 'rgba(255,255,255,0.15)';
+  g.fillRect(150, 142, 300, 14);
+  g.fillStyle = ratio > 0.5 ? '#3ddc84' : ratio > 0.25 ? '#ffd166' : '#f87171';
+  g.fillRect(150, 142, 300 * ratio, 14);
+  g.font = '23px "Segoe UI", Arial, sans-serif';
+  if (client.special) {
+    g.fillStyle = '#c084fc';
+    g.fillText('★ Сюжетный заказ', 150, 195);
+  } else if (clients[0] !== client) {
+    g.fillStyle = '#8b98a9';
+    g.fillText('Жду своей очереди…', 150, 195);
+  } else {
+    g.fillStyle = '#8b98a9';
+    g.fillText('Жду заказ, не заставляйте!', 150, 195);
+  }
+  tex.needsUpdate = true;
+  sprite.visible = true;
+}
+
+const clients = [];
+let pendingSpecial = null;
+
+function currentClient() {
+  return clients.length ? clients[0] : null;
+}
+
+function makeOrder(item, elite = false) {
+  const timeMult = (state.upgrades.turbo1 ? 0.7 : 1) * (state.upgrades.turbo2 ? 0.7 : 1) * (state.upgrades.quantum ? 0.5 : 1);
+  const cost = Math.ceil(item.cost * (state.upgrades.doser ? 0.75 : 1));
+  // Термостол и витрина повышают награду только обычных заказов (сюжетные — по базовой цене)
+  const ordinaryBonus = item.story
+    ? 1
+    : (state.upgrades.thermobed ? 1.1 : 1) * (state.upgrades.showcase ? 1.25 : 1);
+  const reward = Math.floor(item.reward * ordinaryBonus * (elite ? 2.5 : 1));
+  return {
+    id: Object.keys(ITEMS).find((k) => ITEMS[k] === item),
+    name: (elite ? 'Элитный · ' : '') + item.name,
+    icon: item.icon,
+    plastic: item.plastic,
+    cost,
+    time: +(item.time * timeMult).toFixed(2),
+    reward,
+    story: item.story || null,
+    elite
+  };
+}
+
+function pickOrder() {
+  if (state.story.stage >= 2 && Math.random() < 0.18) {
+    const h = pick(HUMOR);
+    const o = makeOrder(ITEMS[h.item]);
+    o.name = h.name;
+    o.icon = h.icon;
+    o.reward = Math.floor(o.reward * h.mult);
+    return o;
+  }
+  if (state.completedOrders === 0 && state.story.stage === 0) return makeOrder(ITEMS.organizer);
+  const pool = ['organizer', 'gear', 'vase', 'cat'];
+  if (state.completedOrders >= 2) pool.push('drone');
+  if (state.completedOrders >= 3) pool.push('crystal');
+  const key = pick(pool);
+  return makeOrder(ITEMS[key], state.story.finale && Math.random() < 0.5);
+}
+
+function spawnClient() {
+  if (clients.length >= 2) return false;
+  const kind = pendingSpecial ? 'professor' : (Math.random() < 0.3 ? 'robot' : 'human');
+  let order = null;
+  let special = null;
+  if (pendingSpecial) {
+    const itemId = pendingSpecial === 'key' ? 'key' : pendingSpecial === 'ring' ? 'ring' : 'omega';
+    order = makeOrder(ITEMS[itemId]);
+    special = pendingSpecial;
+    pendingSpecial = null;
+  } else {
+    order = pickOrder();
+  }
+  const c = buildClient(kind);
+  c.kind = kind;
+  c.order = order;
+  c.special = special;
+  c.state = 'entering';
+  const queueOffset = clients.length * 0.55;
+  c.path = [new THREE.Vector3(3.5, 0, 3.4), new THREE.Vector3(1.6, 0, 2.7), new THREE.Vector3(-3.4, 0, 2.35 + queueOffset)];
+  c.pathIdx = 0;
+  c.walkT = 0;
+  c.happyT = 0;
+  c.bubbleTimer = 0;
+  c.maxPatience = special ? Infinity : (state.upgrades.showcase ? 90 : 70);
+  c.patience = c.maxPatience;
+  c.bubble = makeBubble();
+  c.bubble.sprite.visible = false;
+  c.group.add(c.bubble.sprite);
+  c.group.position.copy(c.path[0]);
+  c.group.rotation.y = Math.PI;
+  scene.add(c.group);
+  clients.push(c);
+  drawBubble(c);
+  if (!print) focusOn(FOCUS.counter.pos, FOCUS.counter.target, 1.6);
+  return true;
+}
+
+function clientLeave(client, reason) {
+  if (client.leaving) return;
+  client.leaving = true;
+  client.bubble.sprite.visible = false;
+  client.state = 'leaving';
+  client.path = [client.group.position.clone(), new THREE.Vector3(1.6, 0, 2.7), new THREE.Vector3(3.5, 0, 3.5)];
+  client.pathIdx = 0;
+  if (reason === 'angry') {
+    toast('😢 Клиент не дождался и ушёл…', 'error');
+    if (print && print.client === client && print.state === 'printing') {
+      const refund = Math.floor(print.order.cost * 0.5);
+      state.plastic[print.order.plastic] += refund;
+      toast(`Печать остановлена, возвращено ${refund} ед. пластика`, 'info');
+      endPrintCleanup();
+    } else if (print && print.client === client && print.state === 'ready') {
+      const pay = Math.floor(print.order.reward * 0.5);
+      state.money += pay;
+      toast(`💸 Готовый заказ продан прохожему со скидкой: +${fmt(pay)} монет`, 'info');
+      endPrintCleanup();
+    }
+    updateTopbar();
+  }
+}
+
+function removeClient(client) {
+  scene.remove(client.group);
+  client.bubble.tex.dispose();
+  client.bubble.sprite.material.dispose();
+  const i = clients.indexOf(client);
+  if (i >= 0) clients.splice(i, 1);
+}
+
+function updateClients(dt) {
+  for (let i = clients.length - 1; i >= 0; i--) {
+    const c = clients[i];
+    if (c.state === 'entering' || c.state === 'leaving') {
+      const target = c.path[c.pathIdx];
+      const dx = target.x - c.group.position.x;
+      const dz = target.z - c.group.position.z;
+      const dist = Math.hypot(dx, dz);
+      const step = 1.55 * dt;
+      if (dist <= Math.max(0.06, step)) {
+        c.group.position.copy(target);
+        c.pathIdx++;
+        if (c.pathIdx >= c.path.length) {
+          if (c.state === 'entering') {
+            c.state = 'waiting';
+            c.group.rotation.y = Math.PI;
+            c.bubbleTimer = 0;
+            drawBubble(c);
+            updatePanel();
+            checkRescue(c.order);
+          } else {
+            removeClient(c);
+            continue;
+          }
+        }
+      } else {
+        c.group.position.x += (dx / dist) * step;
+        c.group.position.z += (dz / dist) * step;
+        const wantYaw = Math.atan2(dx, dz);
+        let diff = wantYaw - c.group.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        c.group.rotation.y += diff * Math.min(1, 10 * dt);
+        c.walkT += dt;
+        const sw = Math.sin(c.walkT * 11) * 0.55;
+        c.legs[0].rotation.x = sw;
+        c.legs[1].rotation.x = -sw;
+        c.inner.position.y = Math.abs(Math.sin(c.walkT * 11)) * 0.035;
+      }
+    } else if (c.state === 'waiting') {
+      c.inner.position.y = Math.sin(performance.now() * 0.003 + i) * 0.02;
+      if (i === 0 && isFinite(c.patience)) {
+        c.patience -= dt;
+        c.bubbleTimer -= dt;
+        if (c.bubbleTimer <= 0) {
+          c.bubbleTimer = 1;
+          drawBubble(c);
+        }
+        if (c.patience <= 0) clientLeave(c, 'angry');
+      }
+    } else if (c.state === 'happy') {
+      c.happyT += dt;
+      c.inner.position.y = Math.abs(Math.sin(c.happyT * 9)) * 0.28;
+      c.group.rotation.y = Math.sin(c.happyT * 5) * 0.3;
+      if (c.happyT > 1.6) {
+        c.inner.position.y = 0;
+        clientLeave(c, 'done');
+      }
+    }
+  }
+}
+
+/* ---------------- Заказы, печать, выдача ---------------- */
+let print = null; // { order, client, state, elapsed, dur, model, height, growth, stabilized, eventAt, eventShown }
+let bannerTimer = 0;
+let sparkTimer = 0, smokeTimer = 0, lcdTimer = 0;
+const tmpVec = new THREE.Vector3();
+
+function ensureStoryFlow() {
+  if (clients.length === 0 && !pendingSpecial && !print) {
+    if (state.story.stage === 1 && !state.story.kimDone) pendingSpecial = 'key';
+    else if (state.story.stage === 2 && !state.story.ringDone) pendingSpecial = 'ring';
+    else if (state.story.stage === 3 && state.upgrades.thermobed && !state.story.omegaDone) pendingSpecial = 'omega';
+  }
+}
+
+function nozzleWorldPos() {
+  nozzleMesh.getWorldPosition(tmpVec);
+  return tmpVec;
+}
+
+function startPrint() {
+  const client = currentClient();
+  if (!client || client.state !== 'waiting' || print) return;
+  const order = client.order;
+  if (state.plastic[order.plastic] < order.cost) {
+    checkRescue(order);
+    toast(`Не хватает ${PLASTICS[order.plastic].name}: нужно ${order.cost} ед. Купите в магазине.`, 'error');
+    updatePanel();
+    return;
+  }
+  state.plastic[order.plastic] -= order.cost;
+  const built = buildPrintModel(order);
+  built.group.position.set(PRINTER.x, BED_TOP, PRINTER.z);
+  scene.add(built.group);
+  print = {
+    order, client,
+    state: 'printing',
+    elapsed: 0, dur: order.time,
+    model: built.group, height: built.height,
+    growth: 0, stabilized: false,
+    eventAt: null, eventShown: false
+  };
+  const failChance = order.story ? 0.4 : 0.25;
+  if (Math.random() < failChance) print.eventAt = rand(0.4, 0.72);
+  clipPlane.constant = BED_TOP + 0.002;
+  hotRing.visible = true;
+  audio.startHum();
+  if (order.story) {
+    audio.mystic();
+    if (order.story === 'key') document.body.classList.add('glitch');
+  }
+  drawLCD('print', 0, PLASTICS[order.plastic].name);
+  focusOn(FOCUS.printer.pos, FOCUS.printer.target, 1.6);
+  updateTopbar();
+  updatePanel();
+  save();
+}
+
+function updatePrint(dt) {
+  print.elapsed += dt;
+  const p = clamp(print.elapsed / print.dur, 0, 1);
+  print.growth = p * print.height;
+  clipPlane.constant = BED_TOP + Math.max(print.growth, 0.002);
+
+  // каретка-экструдер: «восьмёрка» Лиссажу (x = sin 2θ, z = sin θ), синхронно с прогрессом
+  carriage.position.x = Math.sin(p * Math.PI * 8) * 0.3;
+  gantry.position.z = Math.sin(p * Math.PI * 4) * 0.26;
+  gantry.position.y = BED_TOP + print.growth + 0.245;
+
+  hotRing.position.y = BED_TOP + print.growth + 0.02;
+  hotRing.rotation.z = print.elapsed * 2;
+  hotRing.material.opacity = 0.9 * (0.75 + Math.sin(print.elapsed * 9) * 0.25);
+  hotRing.scale.setScalar(1 + Math.sin(print.elapsed * 5) * 0.04);
+
+  nozzleLight.intensity = 5 + Math.sin(print.elapsed * 11) * 2;
+
+  sparkTimer -= dt;
+  if (sparkTimer <= 0) {
+    sparkTimer = rand(0.08, 0.16);
+    spawnParticle({
+      pos: nozzleWorldPos().clone(),
+      vel: new THREE.Vector3(rand(-0.15, 0.15), rand(0.3, 0.6), rand(-0.15, 0.15)),
+      life: rand(0.35, 0.7), size: rand(0.04, 0.08),
+      color: 0xffa64d, opacity: 0.9, grav: 0.4
+    });
+  }
+  smokeTimer -= dt;
+  if (smokeTimer <= 0) {
+    smokeTimer = rand(0.4, 0.7);
+    spawnParticle({
+      pos: nozzleWorldPos().clone().add(new THREE.Vector3(0, 0.05, 0)),
+      vel: new THREE.Vector3(rand(-0.06, 0.06), rand(0.14, 0.24), rand(-0.06, 0.06)),
+      life: rand(0.9, 1.4), size: rand(0.1, 0.16),
+      color: 0x9aa4b2, opacity: 0.22, normal: true
+    });
+  }
+
+  audio.updateHum(p);
+  lcdTimer -= dt;
+  if (lcdTimer <= 0) {
+    lcdTimer = 0.3;
+    drawLCD('print', p, PLASTICS[print.order.plastic].name);
+  }
+
+  if (print.eventAt !== null && !print.eventShown && p >= print.eventAt) showFailEvent();
+
+  if (p >= 1) finishPrint();
+}
+
+function showFailEvent() {
+  print.eventShown = true;
+  bannerTimer = 3.5;
+  $('eventBanner').classList.remove('hidden');
+  audio.beep();
+}
+
+function hideBanner() {
+  bannerTimer = 0;
+  $('eventBanner').classList.add('hidden');
+  $('bannerTimerFill').style.width = '100%';
+}
+
+function updateBannerTimer(dt) {
+  if (bannerTimer <= 0) return;
+  bannerTimer -= dt;
+  const fill = $('bannerTimerFill');
+  fill.style.width = Math.max(0, (bannerTimer / 3.5) * 100) + '%';
+  if (bannerTimer <= 0) {
+    hideBanner();
+    failPrint();
+  }
+}
+
+$('stabilizeBtn').addEventListener('click', () => {
+  if (print && print.eventShown && bannerTimer > 0) {
+    hideBanner();
+    print.stabilized = true;
+    print.eventAt = null;
+    audio.click();
+    toast('✅ Слой стабилизирован! +10% к награде', 'success');
+  }
+});
+
+function failPrint() {
+  if (!print) return;
+  const order = print.order;
+  const refund = Math.floor(order.cost * 0.5);
+  state.plastic[order.plastic] += refund;
+  toast(`💥 Отслоение! Печать сорвана. Возвращено ${refund} ед. ${PLASTICS[order.plastic].name}`, 'error');
+  endPrintCleanup();
+  checkRescue(order);
+}
+
+function removePrintModel() {
+  if (print && print.model) {
+    scene.remove(print.model);
+    disposeGroup(print.model);
+  }
+}
+
+function endPrintCleanup() {
+  removePrintModel();
+  hideBanner();
+  hotRing.visible = false;
+  nozzleLight.intensity = 0;
+  audio.stopHum();
+  document.body.classList.remove('glitch');
+  gantry.position.y = GANTRY_IDLE_Y;
+  gantry.position.z = 0;
+  carriage.position.x = 0;
+  drawLCD('idle');
+  print = null;
+  updateTopbar();
+  updatePanel();
+  save();
+}
+
+function finishPrint() {
+  print.growth = print.height;
+  clipPlane.constant = BED_TOP + print.height + 0.01;
+  print.state = 'ready';
+  audio.stopHum();
+  audio.ding();
+  document.body.classList.remove('glitch');
+  hotRing.visible = false;
+  nozzleLight.intensity = 0;
+  gantry.position.y = GANTRY_IDLE_Y;
+  gantry.position.z = 0;
+  carriage.position.x = 0;
+  readyGlow(print.model);
+  drawLCD('done');
+  toast(`✅ ${print.order.name} напечатан! Выдайте заказ.`, 'success');
+  updatePanel();
+  save();
+}
+
+function deliverPrint() {
+  if (!print || print.state !== 'ready') return;
+  const client = print.client;
+  if (!client || client.leaving) { endPrintCleanup(); return; }
+  const order = print.order;
+  let reward = order.reward;
+  if (print.stabilized) reward = Math.floor(reward * 1.1);
+  state.money += reward;
+  state.completedOrders++;
+  state.level = 1 + Math.floor(state.completedOrders / 5);
+
+  const model = print.model;
+  print = null;
+  hideBanner();
+  hotRing.visible = false;
+  nozzleLight.intensity = 0;
+  drawLCD('idle');
+  document.body.classList.remove('glitch');
+
+  // модель летит к клиенту и уменьшается
+  tweens.push({
+    t: 0, dur: 0.8,
+    obj: model,
+    fromPos: model.position.clone(),
+    toPos: client.group.position.clone().add(new THREE.Vector3(0, 1.4, 0)),
+    fromScale: 1, toScale: 0.2,
+    onDone: () => { scene.remove(model); disposeGroup(model); }
+  });
+
+  client.group.getWorldPosition(tmpVec);
+  spawnCoins(tmpVec.clone().add(new THREE.Vector3(0, 1.5, 0)), reward);
+  audio.cash();
+  toast(`💰 +${fmt(reward)} монет — ${order.name}`, 'success');
+
+  client.state = 'happy';
+  client.happyT = 0;
+  client.bubble.sprite.visible = false;
+
+  if (state.completedOrders % 5 === 0) rentDue();
+  advanceStory(order);
+
+  updateTopbar();
+  updatePanel();
+  save();
+}
+
+function cancelPrint() {
+  if (!print || print.state !== 'printing') return;
+  const refund = Math.floor(print.order.cost * 0.5);
+  state.plastic[print.order.plastic] += refund;
+  toast(`Печать отменена. Возвращено ${refund} ед. ${PLASTICS[print.order.plastic].name}`, 'info');
+  endPrintCleanup();
+}
+
+function rentDue() {
+  if (state.money >= 25) {
+    state.money -= 25;
+    toast('🏠 Смена закончилась: аренда −25 монет', 'info');
+    audio.click();
+  } else {
+    toast('⚠️ Денег на аренду не хватает! Сосед-меценат выручает.', 'error');
+    state.plastic.pla += 100;
+    toast('🤝 Сосед-меценат дал 100 ед. PLA. Мастерская живёт дальше!', 'success');
+  }
+}
+
+function checkRescue(order) {
+  if (!order) return;
+  const pk = order.plastic;
+  const def = PLASTICS[pk];
+  if (state.plastic[pk] < order.cost && state.money < def.packPrice) {
+    state.plastic[pk] += def.packAmount;
+    toast(`🤝 Сосед-меценат одолжил ${def.packAmount} ед. ${def.name}!`, 'success');
+    save();
+    updateTopbar();
+  }
+}
+
+/* ---------------- Сюжет ---------------- */
+const JOURNAL_KEY_TEXT = `
+  <p>«Наконец-то!» — Профессор Ким бережно берёт Ключ-Резонатор, и тот начинает тихо гудеть.</p>
+  <p>«Слушай внимательно. Под этой мастерской, в старом подвале, спрятан <b>Омега-Принтер</b> — машина, которая печатает не предметы, а саму реальность. Я построил его двадцать лет назад и спрятал, когда понял, что на него охотятся».</p>
+  <p>«Корпорация <b>«Полимер-Мега»</b> собирается выкупить и снести весь квартал — вместе с твоей мастерской. Они ищут принтер. Но чтобы разбудить Омега-Принтер, нужны две детали».</p>
+  <p>«Первое — <b>Кольцо стабилизатора</b> из люминофора. Оно удержит поле. Печатай — я оплачу работу. И не проговорись никому!»</p>`;
+const JOURNAL_RING_TEXT = `
+  <p>Кольцо стабилизатора ложится в гнездо подвала и вспыхивает бирюзовым. Где-то под полом оживает тяжёлая механика.</p>
+  <p>«Отлично! Осталась последняя деталь — <b>Ядро «Омега»</b>. Самое сложное. Обычный термостол его не удержит — нужен <b>Термостол 300×300</b>. Купи его в магазине, и я вернусь с финальным чертежом».</p>
+  <p>«Полимер-Мега уже выслала оценщиков. У нас мало времени, но у тебя золотые руки!»</p>`;
+
+let journalCallback = null;
+function openJournal(html, cb) {
+  $('journalText').innerHTML = html;
+  journalCallback = cb || null;
+  $('journalModal').classList.remove('hidden');
+}
+function closeJournal() {
+  $('journalModal').classList.add('hidden');
+  const cb = journalCallback;
+  journalCallback = null;
+  if (cb) cb();
+}
+$('journalOk').addEventListener('click', () => { audio.click(); closeJournal(); });
+$('closeJournal').addEventListener('click', () => { audio.click(); closeJournal(); });
+
+function advanceStory(order) {
+  if (order.story === 'key' || order.special === 'key') {
+    state.story.kimDone = true;
+    state.story.stage = 2;
+    state.plastic.lum += 100; // бонус сюжета: 100 ед. Люминофора за Ключ-Резонатор
+    toast('🎓 Профессор Ким передал 100 ед. Люминофора!', 'success');
+    openJournal(JOURNAL_KEY_TEXT, () => {
+      pendingSpecial = 'ring';
+      toast('📓 Профессор Ким просит напечатать Кольцо стабилизатора', 'info');
+    });
+  } else if (order.story === 'ring' || order.special === 'ring') {
+    state.story.ringDone = true;
+    state.story.stage = 3;
+    openJournal(JOURNAL_RING_TEXT, () => {
+      if (state.upgrades.thermobed && !pendingSpecial) {
+        pendingSpecial = 'omega';
+        toast('🔮 Профессор Ким вернулся с финальным чертежом!', 'info');
+      }
+    });
+    if (!state.upgrades.thermobed) {
+      toast('🛒 Совет: купите Термостол 300×300 в магазине', 'info');
+    }
+  } else if (order.story === 'omega' || order.special === 'omega') {
+    finale();
+  } else {
+    if (!state.story.kimDone && state.story.stage === 0 && state.completedOrders >= 3) {
+      state.story.stage = 1;
+      pendingSpecial = 'key';
+      toast('🔑 У двери появился странный посетитель в шляпе…', 'info');
+    }
+  }
+}
+
+function finale() {
+  state.story.omegaDone = true;
+  state.story.finale = true;
+  state.story.stage = 4;
+  basement.visible = true;
+  fireworkT = 7;
+  fireworkSpawn = 0;
+  audio.fanfare();
+  focusOn(FOCUS.finale.pos, FOCUS.finale.target, 2.2);
+  $('victoryModal').classList.remove('hidden');
+  toast('🌀 Квантовый Экструдер доступен в магазине! Элитные заказы открыты.', 'success');
+  save();
+}
+$('victoryOk').addEventListener('click', () => {
+  audio.cash();
+  $('victoryModal').classList.add('hidden');
+});
+
+/* ---------------- Твины (полёт модели при выдаче) ---------------- */
+const tweens = [];
+function updateTweens(dt) {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    tw.t += dt;
+    const k = clamp(tw.t / tw.dur, 0, 1);
+    const e = k * k * (3 - 2 * k);
+    if (tw.obj.position) tw.obj.position.lerpVectors(tw.fromPos, tw.toPos, e);
+    if (tw.toScale !== undefined) tw.obj.scale.setScalar(tw.fromScale + (tw.toScale - tw.fromScale) * e);
+    if (k >= 1) {
+      tweens.splice(i, 1);
+      if (tw.onDone) tw.onDone();
+    }
+  }
+}
+
+/* ---------------- Магазин ---------------- */
+function renderShop() {
+  const pg = $('plasticShop');
+  pg.innerHTML = '';
+  for (const [k, def] of Object.entries(PLASTICS)) {
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.innerHTML = `
+      <div class="shop-card-head"><i class="dot ${k === 'pla' ? 'pla' : k === 'petg' ? 'petg' : 'lum'}"></i> ${def.name}</div>
+      <p>+${def.packAmount} ед. пластика</p>
+      <div class="shop-card-row">В запасе: <b>${fmt(state.plastic[k])}</b></div>
+      <button class="buy-btn" data-kind="plastic" data-key="${k}" ${state.money < def.packPrice ? 'disabled' : ''}>Купить · ${def.packPrice} 💰</button>
+    `;
+    pg.appendChild(card);
+  }
+  const ug = $('upgradeShop');
+  ug.innerHTML = '';
+  for (const [k, u] of Object.entries(UPGRADES)) {
+    const owned = state.upgrades[k];
+    let lockedText = '';
+    if (u.req === 'turbo1' && !state.upgrades.turbo1) lockedText = 'Сначала Турбо-сопло I';
+    if (u.req === 'finale' && !state.story.finale) lockedText = 'Откроется после сюжетного финала';
+    const locked = lockedText !== '';
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.innerHTML = `
+      <div class="shop-card-head">${u.icon} ${u.name}</div>
+      <p>${u.desc}</p>
+      ${lockedText ? `<div class="shop-card-row">${lockedText}</div>` : ''}
+      <button class="buy-btn ${owned ? 'owned' : ''}" data-kind="upgrade" data-key="${k}"
+        ${owned || locked || state.money < u.price ? 'disabled' : ''}>
+        ${owned ? '✔ Куплено' : `Купить · ${u.price} 💰`}
+      </button>
+    `;
+    ug.appendChild(card);
+  }
+  $('shopMoney').textContent = fmt(state.money);
+}
+
+$('plasticShop').addEventListener('click', (e) => {
+  const btn = e.target.closest('.buy-btn');
+  if (!btn || btn.disabled) return;
+  const k = btn.dataset.key;
+  const def = PLASTICS[k];
+  if (state.money < def.packPrice) return;
+  state.money -= def.packPrice;
+  state.plastic[k] += def.packAmount;
+  audio.cash();
+  toast(`🧵 ${def.name}: +${def.packAmount} ед.`, 'success');
+  updateTopbar();
+  renderShop();
+  updatePanel();
+  save();
+});
+
+$('upgradeShop').addEventListener('click', (e) => {
+  const btn = e.target.closest('.buy-btn');
+  if (!btn || btn.disabled) return;
+  const k = btn.dataset.key;
+  const u = UPGRADES[k];
+  if (state.money < u.price) return;
+  state.money -= u.price;
+  state.upgrades[k] = true;
+  audio.cash();
+  toast(`${u.icon} Куплено: ${u.name}!`, 'success');
+  if (k === 'thermobed' && state.story.stage === 3 && !state.story.omegaDone && !pendingSpecial) {
+    pendingSpecial = 'omega';
+    toast('🔮 Профессор Ким вернулся с финальным чертежом!', 'info');
+  }
+  updateTopbar();
+  renderShop();
+  updatePanel();
+  save();
+});
+
+$('shopBtn').addEventListener('click', () => {
+  audio.click();
+  renderShop();
+  $('shopModal').classList.remove('hidden');
+});
+$('closeShop').addEventListener('click', () => {
+  audio.click();
+  $('shopModal').classList.add('hidden');
+});
+$('shopModal').addEventListener('click', (e) => {
+  if (e.target === $('shopModal')) $('shopModal').classList.add('hidden');
+});
+$('resetBtn').addEventListener('click', () => {
+  if (confirm('Сбросить весь прогресс? Деньги, пластик и сюжет будут потеряны.')) {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+    location.reload();
+  }
+});
+
+/* ---------------- Звук вкл/выкл ---------------- */
+function updateSoundBtn() {
+  $('soundBtn').textContent = state.muted ? '🔇' : '🔊';
+}
+$('soundBtn').addEventListener('click', () => {
+  state.muted = !state.muted;
+  audio.setMuted(state.muted);
+  updateSoundBtn();
+  save();
+});
+
+/* ---------------- UI: топбар и панель ---------------- */
+function updateTopbar() {
+  $('moneyVal').textContent = fmt(state.money);
+  $('plaVal').textContent = fmt(state.plastic.pla);
+  $('petgVal').textContent = fmt(state.plastic.petg);
+  $('lumVal').textContent = fmt(state.plastic.lum);
+  $('levelVal').textContent = state.level;
+  $('rentVal').textContent = 5 - (state.completedOrders % 5);
+}
+
+const plasticBtns = Array.from(document.querySelectorAll('.plastic-btn'));
+plasticBtns.forEach((b) => {
+  b.addEventListener('click', () => audio.click());
+});
+
+function updatePanel() {
+  const fill = $('progressFill');
+  const ptext = $('progressText');
+  const printBtn = $('printBtn');
+  const cancelBtn = $('cancelBtn');
+
+  const order = print ? print.order : (currentClient() ? currentClient().order : null);
+  const clientName = print ? print.client : currentClient();
+  const kindLabel = clientName
+    ? (clientName.kind === 'professor' ? 'Профессор Ким' : clientName.kind === 'robot' ? 'Робот-покупатель' : 'Покупатель')
+    : '—';
+
+  if (order) {
+    $('orderIcon').textContent = order.icon;
+    $('orderName').textContent = order.name;
+    $('orderClient').textContent = 'Клиент: ' + kindLabel + (order.elite ? ' ★ элитный' : '');
+    $('orderPlastic').textContent = PLASTICS[order.plastic].name;
+    $('orderCost').textContent = order.cost;
+    $('orderReward').textContent = fmt(order.reward) + (print && print.stabilized ? ' (+10%)' : '');
+  } else {
+    $('orderIcon').textContent = '⏳';
+    $('orderName').textContent = 'Ожидание клиента…';
+    $('orderClient').textContent = 'Кто-то уже идёт к двери';
+    $('orderPlastic').textContent = '—';
+    $('orderCost').textContent = '—';
+    $('orderReward').textContent = '—';
+  }
+
+  plasticBtns.forEach((b) => {
+    const match = order && b.dataset.plastic === order.plastic;
+    b.disabled = !match;
+    b.classList.toggle('active', !!match);
+  });
+
+  cancelBtn.disabled = !(print && print.state === 'printing');
+
+  if (print && print.state === 'printing') {
+    const p = clamp(print.elapsed / print.dur, 0, 1);
+    fill.style.width = (p * 100).toFixed(1) + '%';
+    const left = Math.max(0, print.dur - print.elapsed).toFixed(1);
+    ptext.textContent = `Печать: ${Math.floor(p * 100)}% · осталось ${left} с`;
+    printBtn.disabled = true;
+    printBtn.textContent = '🖨 Печать…';
+  } else if (print && print.state === 'ready') {
+    fill.style.width = '100%';
+    ptext.textContent = 'Готово! Выдайте заказ клиенту';
+    printBtn.disabled = false;
+    printBtn.textContent = '✅ Выдать заказ';
+  } else if (order) {
+    fill.style.width = '0%';
+    const enough = state.plastic[order.plastic] >= order.cost;
+    const atCounter = currentClient() && currentClient().state === 'waiting';
+    if (!atCounter) {
+      ptext.textContent = 'Клиент идёт к прилавку…';
+      printBtn.disabled = true;
+    } else {
+      ptext.textContent = enough
+        ? 'Пластик выбран автоматически. Жмите «Печать»!'
+        : `Не хватает ${PLASTICS[order.plastic].name} (${order.cost} ед.) — купите в магазине`;
+      printBtn.disabled = !enough;
+    }
+    printBtn.textContent = '🖨 Печать';
+  } else {
+    fill.style.width = '0%';
+    ptext.textContent = 'Ожидание клиента…';
+    printBtn.disabled = true;
+    printBtn.textContent = '🖨 Печать';
+  }
+}
+
+$('printBtn').addEventListener('click', () => {
+  if (print && print.state === 'ready') {
+    deliverPrint();
+  } else {
+    startPrint();
+  }
+});
+$('cancelBtn').addEventListener('click', () => { audio.click(); cancelPrint(); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    $('shopModal').classList.add('hidden');
+    if ($('journalModal').classList.contains('hidden') === false) closeJournal();
+  }
+});
+
+/* ---------------- Уведомления ---------------- */
+function toast(text, type = 'info') {
+  const box = $('toasts');
+  if (box.children.length > 4) box.removeChild(box.firstChild);
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = text;
+  box.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 400);
+  }, 3800);
+}
+
+/* ---------------- Главный цикл ---------------- */
+const clock = new THREE.Clock();
+let booted = false;
+let spawnTimer = 2.5;
+let ambientT = 0;
+let fireworkT = 0, fireworkSpawn = 0;
+let autosaveTimer = 5;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  ambientT += dt;
+
+  // спавн клиентов (пока открыт обучающий оверлей — ждём)
+  ensureStoryFlow();
+  const tutorialOpen = !$('tutorialModal').classList.contains('hidden');
+  if (!tutorialOpen) spawnTimer -= dt;
+  if (spawnTimer <= 0) {
+    spawnTimer = state.upgrades.showcase ? rand(8, 13) : rand(13, 19);
+    if (pendingSpecial && clients.length === 0) spawnTimer = 1.2;
+    spawnClient();
+  }
+
+  updateClients(dt);
+  if (print) {
+    if (print.state === 'printing') updatePrint(dt);
+    else {
+      if (print.model.userData.tick) print.model.userData.tick(ambientT);
+      if (print.model.userData.glowMats) {
+        for (const m of print.model.userData.glowMats) {
+          m.emissiveIntensity = 0.35 + Math.sin(ambientT * 4) * 0.18;
+        }
+      }
+    }
+  }
+  updateParticles(dt);
+  updateCoins(dt);
+  updateTweens(dt);
+  updateBannerTimer(dt);
+
+  // подсветка подвала и салют
+  if (basement.visible) {
+    basementLight.intensity = 22 + Math.sin(ambientT * 2) * 6;
+  }
+  if (fireworkT > 0) {
+    fireworkT -= dt;
+    fireworkSpawn -= dt;
+    if (fireworkSpawn <= 0) {
+      fireworkSpawn = 0.3;
+      fireworksBurst();
+    }
+  }
+
+  // автосохранение
+  autosaveTimer -= dt;
+  if (autosaveTimer <= 0) {
+    autosaveTimer = 5;
+    save();
+  }
+
+  // камера
+  if (camAnim) {
+    camAnim.t += dt;
+    const k = clamp(camAnim.t / camAnim.dur, 0, 1);
+    const e = k * k * (3 - 2 * k);
+    camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, e);
+    controls.target.lerpVectors(camAnim.fromTgt, camAnim.toTgt, e);
+    controls.update();
+    if (k >= 1) {
+      camAnim = null;
+      controls.enabled = true;
+    }
+  } else {
+    controls.update();
+  }
+  controls.target.x = clamp(controls.target.x, -6.5, 6.5);
+  controls.target.y = clamp(controls.target.y, 0.1, 3.2);
+  controls.target.z = clamp(controls.target.z, -3.6, 3.6);
+
+  renderer.render(scene, camera);
+
+  if (!booted) {
+    booted = true;
+    const l = $('loading');
+    l.classList.add('hidden');
+    if (window.__bootTimer) clearTimeout(window.__bootTimer);
+  }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------------- Обучающий оверлей ---------------- */
+$('tutorialOk').addEventListener('click', () => {
+  audio.click();
+  state.tutorialDone = true;
+  save();
+  $('tutorialModal').classList.add('hidden');
+  toast('📦 Первый клиент уже на подходе!', 'info');
+});
+
+/* ---------------- Инициализация ---------------- */
+load();
+audio.setMuted(state.muted);
+updateSoundBtn();
+updateTopbar();
+updatePanel();
+renderShop();
+if (!state.tutorialDone) {
+  $('tutorialModal').classList.remove('hidden');
+  spawnTimer = 3.5; // клиент придёт сразу после «Понятно»
+}
+
+// восстановление сюжетного состояния
+if (state.story.stage === 1 && !state.story.kimDone) {
+  pendingSpecial = 'key';
+} else if (state.story.stage === 2 && !state.story.ringDone) {
+  pendingSpecial = 'ring';
+} else if (state.story.stage === 3 && state.upgrades.thermobed && !state.story.omegaDone) {
+  pendingSpecial = 'omega';
+}
+
+if (state.tutorialDone) {
+  toast('👋 С возвращением в мастерскую!', 'info');
+}
+animate();
