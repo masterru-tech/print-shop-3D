@@ -8,7 +8,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
 }
-#scene-container { position: fixed; inset: 0; }
+#scene-container { position: fixed; inset: 0; z-index: 0; }
 #scene-container canvas { display: block; }
 
 .glass {
@@ -134,7 +134,9 @@ body {
 #goalPanel::-webkit-scrollbar-thumb, .campaign-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 999px; }
 
 /* ---------- Правая панель ---------- */
-#panel { position: fixed; right: 16px; top: 92px; z-index: 20; width: 302px; padding: 18px; }
+#panel { position: fixed; right: 16px; top: 92px; z-index: 20; width: 302px; padding: 18px; pointer-events: auto; }
+#panel .btn { pointer-events: auto; }
+#printBtn { position: relative; z-index: 30; pointer-events: auto; }
 #panel h2 { font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: #8b98a9; margin-bottom: 12px; }
 .order-card {
   display: flex; gap: 12px; padding: 12px; border-radius: 12px;
