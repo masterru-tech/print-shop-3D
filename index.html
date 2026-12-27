@@ -67,6 +67,24 @@
       <div id="progressText">Готов к печати</div>
     </div>
 
+    <div id="tempPanel">
+      <div class="field-label">Температура сопла / Поток</div>
+      <div class="temp-gauge">
+        <i class="zr"></i><i class="zy"></i><i class="zg"></i><i class="zy"></i><i class="zr"></i>
+        <div id="tempPointer"></div>
+      </div>
+      <div class="temp-row">
+        <button id="tempCoolBtn" class="btn small">❄ Холоднее</button>
+        <div id="qualityText">Качество: 50%</div>
+        <button id="tempHotBtn" class="btn small">Горячее 🔥</button>
+      </div>
+      <div class="temp-row">
+        <span id="defectText" class="defect-text">Дефекты: 0/3</span>
+        <button id="fixDefectBtn" class="btn small warning hidden">🛠 Стабилизировать</button>
+      </div>
+      <p class="hint">A / ← — холоднее, D / → — горячее. Держите указатель в зелёной зоне: &gt;80% качества даст +25% награды. В красной зоне появляются дефекты!</p>
+    </div>
+
     <div class="panel-actions">
       <button id="printBtn" class="btn primary">🖨 Печать</button>
       <button id="cancelBtn" class="btn danger" disabled>Отмена</button>
@@ -76,12 +94,6 @@
   </aside>
 
   <button id="camResetBtn" class="btn glass-btn">🎥 Сброс камеры</button>
-
-  <div id="eventBanner" class="hidden">
-    <div class="banner-text">⚠️ Отслоение слоя! Успей стабилизировать!</div>
-    <div class="banner-timer"><div id="bannerTimerFill"></div></div>
-    <button id="stabilizeBtn" class="btn banner-btn">🛠 Стабилизировать</button>
-  </div>
 
   <div id="tutorialModal" class="hidden">
     <div class="modal-card glass tutorial-card">
@@ -95,7 +107,7 @@
         </div>
         <div class="tutorial-step">
           <div class="step-num">2</div>
-          <div class="step-text"><b>Нажми «🖨 Печать».</b> Предмет растёт слой за слоем под оранжевым кольцом. Если появится «⚠️ Отслоение слоя!» — успей нажать «Стабилизировать» за 3.5 секунды.</div>
+          <div class="step-text"><b>Нажми «🖨 Печать» и работай.</b> Удерживай указатель температуры в зелёной зоне кнопками ❄/🔥 (или A/D). Качество &gt;80% даст +25% награды, а 3 неустранённых дефекта сорвут печать!</div>
         </div>
         <div class="tutorial-step">
           <div class="step-num">3</div>
