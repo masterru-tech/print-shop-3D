@@ -61,8 +61,8 @@ const UPGRADES = {
   turbo1:    { name: 'Турбо-сопло I',         icon: '🔥', price: 110, desc: 'Печать быстрее на 30%', req: null },
   turbo2:    { name: 'Турбо-сопло II',        icon: '⚡', price: 240, desc: 'Ещё +30% скорости (нужно Турбо I)', req: 'turbo1' },
   doser:     { name: 'Умный дозатор',         icon: '🧮', price: 130, desc: '−25% расхода пластика', req: null },
-  thermobed: { name: 'Термостол 300×300',     icon: '🌡️', price: 140, desc: '+10% к цене заказов, открывает Ядро «Омега»', req: null },
-  showcase:  { name: 'Витрина и кофемашина',  icon: '☕', price: 170, desc: '+25% к награде, клиенты приходят чаще', req: null },
+  thermobed: { name: 'Термостол 300×300',     icon: '🌡️', price: 140, desc: '+10% к цене обычных заказов, открывает Ядро «Омега»', req: null },
+  showcase:  { name: 'Витрина и кофемашина',  icon: '☕', price: 170, desc: '+25% к награде обычных заказов, клиенты приходят чаще', req: null },
   quantum:   { name: 'Квантовый Экструдер',   icon: '🌀', price: 500, desc: 'Печать ×2 и элитные заказы с наградой ×2.5', req: 'finale' }
 };
 
@@ -1280,10 +1280,11 @@ function currentClient() {
 function makeOrder(item, elite = false) {
   const timeMult = (state.upgrades.turbo1 ? 0.7 : 1) * (state.upgrades.turbo2 ? 0.7 : 1) * (state.upgrades.quantum ? 0.5 : 1);
   const cost = Math.ceil(item.cost * (state.upgrades.doser ? 0.75 : 1));
-  const reward = Math.floor(item.reward *
-    (state.upgrades.thermobed ? 1.1 : 1) *
-    (state.upgrades.showcase ? 1.25 : 1) *
-    (elite ? 2.5 : 1));
+  // Термостол и витрина повышают награду только обычных заказов (сюжетные — по базовой цене)
+  const ordinaryBonus = item.story
+    ? 1
+    : (state.upgrades.thermobed ? 1.1 : 1) * (state.upgrades.showcase ? 1.25 : 1);
+  const reward = Math.floor(item.reward * ordinaryBonus * (elite ? 2.5 : 1));
   return {
     id: Object.keys(ITEMS).find((k) => ITEMS[k] === item),
     name: (elite ? 'Элитный · ' : '') + item.name,
