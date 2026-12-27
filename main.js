@@ -69,14 +69,141 @@ const UPGRADES = {
   quantum:   { name: 'Квантовый Экструдер',   icon: '🌀', price: 500, desc: 'Печать ещё на 35% быстрее, элитные заказы ×2.5', req: 'finale' }
 };
 
+/* ---------------- Кампания и репутация ---------------- */
+const REPUTATION_LEVELS = [
+  { level: 1, min: 0,  title: 'Новичок',                 benefit: 'Базовые заказы из PLA' },
+  { level: 2, min: 3,  title: 'Надёжный мастер',         benefit: 'Новые заказы: корпус дрона (PETG)' },
+  { level: 3, min: 6,  title: 'Свой человек в квартале', benefit: 'Заказы из люминофора, юмор-заказы мастерской' },
+  { level: 4, min: 10, title: 'Звезда очереди',          benefit: 'Срочные заказы ×2 и +10 с терпения клиентам' },
+  { level: 5, min: 15, title: 'Легенда мастерской',      benefit: 'Скидка 10% в магазине и больше элитных заказов после финала' }
+];
+
+const CHAPTERS = [
+  {
+    chapter: 1,
+    title: 'Выжить',
+    reward: 'доступ в магазин и переход к главе 2'
+  },
+  {
+    chapter: 2,
+    title: 'Тайна Профессора',
+    reward: 'история про Омега-Принтер и переход к давлению «Полимер-Мега»'
+  },
+  {
+    chapter: 3,
+    title: 'Давление «Полимер-Мега»',
+    reward: 'финальный чертёж Профессора и переход к главе 4'
+  },
+  {
+    chapter: 4,
+    title: 'Финал',
+    reward: 'победа, Квантовый Экструдер, элитные заказы и бесконечный режим «Легенда»'
+  }
+];
+
+function defaultCampaign() {
+  return {
+    chapter: 1,
+    legend: false,
+    ordinaryOrders: 0,
+    earnedChapter1: 0,
+    peakMoney: 120,
+    totalEarned: 0,
+    legendEarned: 0,
+    bestEarned: 0,
+    successfulPrints: 0,
+    perfectPrints: 0,
+    failedPrints: 0,
+    cleanStreak: 0,
+    chapterCleanBest: 0,
+    reputationPoints: 0
+  };
+}
+
+function reputationLevelForPoints(points) {
+  let level = 1;
+  for (const row of REPUTATION_LEVELS) {
+    if ((points || 0) >= row.min) level = row.level;
+  }
+  return level;
+}
+
+function currentReputationLevel() {
+  const fromPoints = reputationLevelForPoints(state.campaign ? state.campaign.reputationPoints || 0 : 0);
+  const fromState = Math.floor(Number(state.level) || 1);
+  return clamp(Math.max(fromPoints, Math.min(5, fromState)), 1, 5);
+}
+
+function syncReputation() {
+  const next = currentReputationLevel();
+  state.level = next;
+  return next;
+}
+
+function reputationRow(level) {
+  return REPUTATION_LEVELS.find((r) => r.level === level) || REPUTATION_LEVELS[0];
+}
+
+function shopUnlocked() {
+  return !!state.campaign && (state.campaign.legend || state.campaign.chapter >= 2);
+}
+
+function shopPrice(basePrice) {
+  return currentReputationLevel() >= 5 ? Math.ceil(basePrice * 0.9) : basePrice;
+}
+
+function currentRentAmount() {
+  return state.campaign && !state.campaign.legend && state.campaign.chapter >= 3 ? 60 : 25;
+}
+
+function syncPeakMoney() {
+  if (!state.campaign) return;
+  state.campaign.peakMoney = Math.max(state.campaign.peakMoney || 0, state.money || 0, 120);
+  state.campaign.bestEarned = Math.max(state.campaign.bestEarned || 0, state.campaign.totalEarned || 0);
+}
+
+function migrateCampaignState(saved) {
+  const c = state.campaign;
+  const hadCampaign = !!(saved && saved.campaign);
+  if (!hadCampaign) {
+    c.successfulPrints = state.completedOrders || 0;
+    c.ordinaryOrders = state.completedOrders || 0;
+    c.reputationPoints = state.completedOrders || 0;
+    c.totalEarned = state.completedOrders > 0 ? state.completedOrders * 60 : 0;
+    c.earnedChapter1 = c.totalEarned;
+    c.bestEarned = c.totalEarned;
+    c.legendEarned = state.story.finale ? c.totalEarned : 0;
+  }
+  c.peakMoney = Math.max(c.peakMoney || 0, state.money || 0, 120);
+  if (state.story.finale || state.story.omegaDone) {
+    c.chapter = 4;
+    c.legend = true;
+  } else if (state.story.ringDone) {
+    c.chapter = 3;
+  } else if (state.story.kimDone) {
+    c.chapter = c.peakMoney >= 250 ? 3 : 2;
+  } else if (state.story.stage >= 1 || state.completedOrders >= 3 || Object.values(state.upgrades || {}).some(Boolean)) {
+    c.chapter = Math.max(c.chapter || 1, 2);
+    if (state.story.stage === 0) state.story.stage = 1;
+    if (!hadCampaign) {
+      c.ordinaryOrders = Math.max(c.ordinaryOrders || 0, 5);
+      c.earnedChapter1 = Math.max(c.earnedChapter1 || 0, 200);
+    }
+  }
+  if (c.legend) c.chapter = 4;
+  syncPeakMoney();
+  syncReputation();
+}
+
 /* ---------------- Состояние и сохранение ---------------- */
 const SAVE_KEY = 'szs3d_save_v1';
 const defaultState = () => ({
   money: 120,
   plastic: { pla: 220, petg: 80, lum: 0 },
-  upgrades: { turbo1: false, turbo2: false, doser: false, thermobed: false, showcase: false, quantum: false },
+  upgrades: { turbo1: false, turbo2: false, doser: false, thermobed: false, showcase: false, quantum: false, secondPrinter: false },
   completedOrders: 0,
   level: 1,
+  campaign: defaultCampaign(),
   story: { stage: 0, kimDone: false, ringDone: false, omegaDone: false, finale: false },
   muted: false,
   tutorialDone: false
@@ -95,8 +222,197 @@ function load() {
     state = Object.assign(base, d);
     state.plastic = Object.assign({ pla: 0, petg: 0, lum: 0 }, d.plastic || {});
     state.upgrades = Object.assign(defaultState().upgrades, d.upgrades || {});
+    state.campaign = Object.assign(defaultCampaign(), d.campaign || {});
     state.story = Object.assign(defaultState().story, d.story || {});
+    migrateCampaignState(d);
   } catch (e) { state = defaultState(); }
+}
+
+/* ---------------- Задачи кампании, трекер и переходы глав ---------------- */
+function getChapterMeta(chapter) {
+  return CHAPTERS.find((c) => c.chapter === chapter) || CHAPTERS[0];
+}
+
+function getChapterTasks(chapter) {
+  const c = state.campaign || defaultCampaign();
+  const ch = chapter || c.chapter || 1;
+  if (c.legend && ch === 4) {
+    return [
+      { label: 'Ядро «Омега» напечатано — квартал спасён', done: true },
+      { label: `Элитные заказы ×2.5 доступны в режиме «Легенда»`, done: true },
+      { label: `Рекорд заработка: ${fmt(c.bestEarned || 0)} 💰`, done: true },
+      { label: `Идеальных деталей: ${perfectPercent()}%`, done: (c.perfectPrints || 0) > 0 }
+    ];
+  }
+  switch (ch) {
+    case 1:
+      return [
+        { label: `Выполнить обычные заказы: ${Math.min(c.ordinaryOrders || 0, 5)}/5`, done: (c.ordinaryOrders || 0) >= 5 },
+        { label: `Заработать монеты: ${fmt(Math.min(c.earnedChapter1 || 0, 200))}/200`, done: (c.earnedChapter1 || 0) >= 200 }
+      ];
+    case 2:
+      return [
+        { label: 'Напечатать и выдать Ключ-Резонатор', done: !!state.story.kimDone },
+        { label: `Накопить 250 монет · максимальный баланс: ${fmt(Math.min(c.peakMoney || 0, 250))}/250`, done: (c.peakMoney || 0) >= 250 }
+      ];
+    case 3:
+      return [
+        { label: 'Купить Термостол 300×300 в магазине', done: !!state.upgrades.thermobed },
+        { label: 'Напечатать Кольцо стабилизатора', done: !!state.story.ringDone },
+        { label: `Выполнить 4 заказа подряд без брака · лучшая серия в главе: ${Math.min(c.chapterCleanBest || 0, 4)}/4`, done: (c.chapterCleanBest || 0) >= 4 }
+      ];
+    case 4:
+      return [
+        { label: 'Напечатать Ядро «Омега» в усиленном режиме', done: !!state.story.omegaDone },
+        { label: 'Не допустить третьего дефекта во время финальной печати', done: !!state.story.omegaDone }
+      ];
+    default:
+      return [];
+  }
+}
+
+function chapterTasksComplete(chapter) {
+  const tasks = getChapterTasks(chapter);
+  return tasks.length > 0 && tasks.every((t) => t.done);
+}
+
+function renderGoalTracker() {
+  const titleEl = $('goalChapterTitle');
+  const badgeEl = $('goalChapterBadge');
+  const listEl = $('goalTaskList');
+  const rewardEl = $('goalReward');
+  const levelEl = $('repLevel');
+  const fillEl = $('repFill');
+  const benefitEl = $('repBenefit');
+  const nextEl = $('repNext');
+  if (!titleEl || !badgeEl || !listEl || !rewardEl || !levelEl || !fillEl || !benefitEl || !nextEl || !state.campaign) return;
+
+  const c = state.campaign;
+  const meta = getChapterMeta(c.chapter || 1);
+  if (c.legend) {
+    titleEl.textContent = 'Бесконечный режим · Легенда';
+    badgeEl.textContent = '∞';
+  } else {
+    titleEl.textContent = `Глава ${meta.chapter} · ${meta.title}`;
+    badgeEl.textContent = `${meta.chapter}/4`;
+  }
+
+  const tasks = getChapterTasks(c.chapter || 1);
+  listEl.innerHTML = tasks.map((t) =>
+    `<li class="${t.done ? 'done' : ''}"><span class="goal-check">${t.done ? '✓' : '○'}</span><span>${t.label}</span></li>`
+  ).join('');
+
+  let reward = meta.reward;
+  if (!c.legend && c.chapter === 1) reward = `Награда: ${reward}`;
+  else if (!c.legend && c.chapter === 3) reward = `Награда: ${reward}. Аренда уже ${currentRentAmount()} 💰, саботаж «Полимер-Мега» активен.`;
+  else if (c.legend) reward = `Рекорд заработка: <b>${fmt(c.bestEarned || 0)} 💰</b> · заработано в «Легенде»: <b>${fmt(c.legendEarned || 0)} 💰</b>`;
+  else reward = `Награда: ${reward}`;
+  rewardEl.innerHTML = reward;
+
+  const level = currentReputationLevel();
+  const row = reputationRow(level);
+  const points = c.reputationPoints || 0;
+  levelEl.textContent = `Ур. ${level}/5`;
+  let pct = 100;
+  if (level < 5) {
+    const nextRow = reputationRow(level + 1);
+    pct = clamp(((points - row.min) / Math.max(1, nextRow.min - row.min)) * 100, 0, 100);
+  }
+  fillEl.style.width = pct.toFixed(0) + '%';
+  benefitEl.textContent = `Сейчас: ${row.title}. ${row.benefit}.`;
+  if (level >= 5) {
+    nextEl.textContent = 'Максимальный уровень репутации.';
+  } else {
+    const nextRow = reputationRow(level + 1);
+    nextEl.textContent = `До Ур. ${level + 1} «${nextRow.title}»: ${Math.max(0, nextRow.min - points)} очк. — ${nextRow.benefit}.`;
+  }
+}
+
+function updateCampaign() {
+  const c = state.campaign;
+  if (!c) return false;
+  syncPeakMoney();
+  syncReputation();
+  if (c.legend) {
+    renderGoalTracker();
+    return false;
+  }
+  let changed = false;
+  for (let guard = 0; guard < 4; guard++) {
+    if (c.chapter === 1 && chapterTasksComplete(1)) {
+      c.chapter = 2;
+      changed = true;
+      if (state.story.stage === 0) state.story.stage = 1;
+      if (!pendingSpecial) pendingSpecial = 'key';
+      toast('🎯 Глава 1 «Выжить» завершена! Магазин открыт, а Профессор Ким уже идёт с Ключом-Резонатором.', 'success');
+    } else if (c.chapter === 2 && chapterTasksComplete(2)) {
+      c.chapter = 3;
+      c.cleanStreak = 0;
+      c.chapterCleanBest = 0;
+      changed = true;
+      if (!pendingSpecial && state.story.kimDone) pendingSpecial = 'ring';
+      toast('🕵️ Глава 3: «Полимер-Мега» подняла аренду до 60 монет и запустила саботаж.', 'error');
+      audio.beep();
+    } else if (c.chapter === 3 && chapterTasksComplete(3)) {
+      c.chapter = 4;
+      changed = true;
+      if (!pendingSpecial) pendingSpecial = 'omega';
+      toast('🔮 Глава 4 «Финал»: Профессор Ким принёс чертёж Ядра «Омега». Контроль будет усиленным!', 'success');
+    } else {
+      break;
+    }
+  }
+  if (changed) save();
+  renderGoalTracker();
+  return changed;
+}
+
+function perfectPercent() {
+  const c = state.campaign || {};
+  const total = c.successfulPrints || 0;
+  return total > 0 ? Math.floor(((c.perfectPrints || 0) / total) * 100) : 0;
+}
+
+function workshopRankTitle() {
+  const pct = perfectPercent();
+  const total = (state.campaign && state.campaign.successfulPrints) || 0;
+  if (pct >= 60 && total >= 12) return '🏆 Легенда мастерской';
+  if (pct >= 40) return '⭐ Хранитель квартала';
+  if (pct >= 25) return '🎯 Мастер слоёв';
+  if (total >= 12) return '🔧 Надёжный мастер квартала';
+  return '🧱 Спаситель квартала';
+}
+
+function campaignJournalHTML() {
+  const c = state.campaign || defaultCampaign();
+  let html = '<h4>📋 Кампания по главам</h4><div class="campaign-list">';
+  for (const meta of CHAPTERS) {
+    const tasks = getChapterTasks(meta.chapter);
+    let stateClass = 'locked';
+    let stateLabel = '🔒 закрыта';
+    if (c.legend || meta.chapter < c.chapter) {
+      stateClass = 'done';
+      stateLabel = '✓ пройдена';
+    } else if (meta.chapter === c.chapter) {
+      stateClass = 'current';
+      stateLabel = '▶ текущая';
+    }
+    html += `<div class="campaign-chapter ${stateClass}">`;
+    html += `<div class="campaign-chapter-head"><b>Глава ${meta.chapter}. ${meta.title}</b><span>${stateLabel}</span></div>`;
+    html += '<ul>' + tasks.map((t) => `<li class="${t.done ? 'done' : ''}">${t.done ? '✓' : '○'} ${t.label}</li>`).join('') + '</ul>';
+    html += `<p><b>Награда:</b> ${meta.reward}</p>`;
+    html += '</div>';
+  }
+  html += '</div>';
+  html += `<h4>⭐ Репутация мастерской · Ур. ${currentReputationLevel()}/5 (${c.reputationPoints || 0} очк.)</h4>`;
+  html += '<ul class="rep-list">';
+  for (const row of REPUTATION_LEVELS) {
+    const mark = currentReputationLevel() >= row.level ? '✓' : '○';
+    html += `<li>${mark} <b>Ур. ${row.level} · ${row.title}</b> (${row.min}+ очк.) — ${row.benefit}</li>`;
+  }
+  html += '</ul>';
+  html += `<p><b>Статистика:</b> заработано всего ${fmt(c.totalEarned || 0)} 💰 · идеальных деталей ${perfectPercent()}% · рекорд заработка ${fmt(c.bestEarned || 0)} 💰.</p>`;
+  return html;
 }
 
 /* ---------------- Звук (WebAudio, процедурный) ---------------- */
@@ -1807,7 +2123,8 @@ function makeOrder(item, elite = false, rush = false) {
 }
 
 function pickOrder() {
-  if (state.story.stage >= 2 && Math.random() < 0.18) {
+  const repLevel = currentReputationLevel();
+  if (repLevel >= 3 && state.story.stage >= 2 && Math.random() < 0.18) {
     const h = pick(HUMOR);
     const o = makeOrder(ITEMS[h.item]);
     o.name = h.name;
@@ -1817,11 +2134,11 @@ function pickOrder() {
   }
   if (state.completedOrders === 0 && state.story.stage === 0) return makeOrder(ITEMS.organizer);
   const pool = ['organizer', 'gear', 'vase', 'cat'];
-  if (state.completedOrders >= 2) pool.push('drone');
-  if (state.completedOrders >= 3) pool.push('crystal');
+  if (repLevel >= 2) pool.push('drone');
+  if (repLevel >= 3) pool.push('crystal');
   const key = pick(pool);
-  const elite = state.story.finale && Math.random() < 0.5;
-  const rush = state.completedOrders >= 2 && Math.random() < 0.15;
+  const elite = !!state.campaign.legend && Math.random() < (repLevel >= 5 ? 0.65 : 0.45);
+  const rush = repLevel >= 4 && Math.random() < 0.15;
   return makeOrder(ITEMS[key], elite, rush);
 }
 
@@ -1853,7 +2170,13 @@ function spawnClient() {
   c.walkT = 0;
   c.happyT = 0;
   c.bubbleTimer = 0;
-  c.maxPatience = special ? Infinity : order.rush ? 32 : (state.upgrades.showcase ? 80 : 60);
+  if (special) {
+    c.maxPatience = Infinity;
+  } else if (order.rush) {
+    c.maxPatience = 32;
+  } else {
+    c.maxPatience = (state.upgrades.showcase ? 80 : 60) + (currentReputationLevel() >= 4 ? 10 : 0);
+  }
   c.patience = c.maxPatience;
   c.bubble = makeBubble();
   c.bubble.sprite.visible = false;
@@ -2086,6 +2409,7 @@ function showEventChip() {
     : '🕵️ Проверка «Полимер-Мега»: выдайте любой заказ за 10 с!';
 }
 function maybeTriggerEvent() {
+  if (!state.campaign.legend && state.campaign.chapter < 3) return; // саботаж начинается в главе 3
   if (state.completedOrders < nextEventAt) return;
   nextEventAt = state.completedOrders + 2 + Math.floor(Math.random() * 3);
   const readyExists = jobs.some((j) => j.state === 'ready');
@@ -2121,10 +2445,11 @@ function updateEvent(dt) {
 function makeTemp() { return { v: 0, vel: 0, driftTarget: 0, driftTimer: 0, hold: 0, redTimer: 0 }; }
 
 function ensureStoryFlow() {
+  updateCampaign();
   if (clients.length === 0 && !pendingSpecial && jobs.length === 0) {
-    if (state.story.stage === 1 && !state.story.kimDone) pendingSpecial = 'key';
-    else if (state.story.stage === 2 && !state.story.ringDone) pendingSpecial = 'ring';
-    else if (state.story.stage === 3 && state.upgrades.thermobed && !state.story.omegaDone) pendingSpecial = 'omega';
+    if (state.story.stage === 1 && !state.story.kimDone && state.campaign.chapter >= 2) pendingSpecial = 'key';
+    else if (state.story.stage === 2 && !state.story.ringDone && state.campaign.chapter >= 3) pendingSpecial = 'ring';
+    else if (state.story.stage === 3 && !state.story.omegaDone && state.campaign.chapter >= 4) pendingSpecial = 'omega';
   }
 }
 
@@ -2226,6 +2551,7 @@ function startPrint() {
   built.group.position.set(printer.home.x + ox, BED_TOP, printer.home.z + oz);
   built.group.rotation.y = orot;
   scene.add(built.group);
+  const isFinal = order.id === 'omega' || order.story === 'omega' || client.special === 'omega';
   const job = {
     printer, order, client,
     state: 'calibrating',
@@ -2233,7 +2559,10 @@ function startPrint() {
     model: built.group, height: built.height,
     growth: 0, quality: 60, qualityBonus: false,
     temp: makeTemp(), defects: [], lcdT: 0,
-    driftMult: 1, defectWindow: 1.5, centered: null
+    driftMult: isFinal ? 1.35 : 1,
+    defectWindow: isFinal ? 0.9 : 1.5,
+    centered: null,
+    isFinal
   };
   jobs.push(job);
   setActivePrinter(printer);
@@ -2265,9 +2594,11 @@ function beginPrintJob(job) {
     toast('🎯 Идеальная центровка: +10% к качеству', 'success');
   } else {
     job.centered = 'ok';
-    job.driftMult = 1.5;
-    job.defectWindow = 1.0;
-    toast('± Центровка неточная: дрейф сильнее, дефекты чаще', 'info');
+    job.driftMult = job.isFinal ? 1.7 : 1.5;
+    job.defectWindow = job.isFinal ? 0.75 : 1.0;
+    toast(job.isFinal
+      ? '🔮 Финальный режим: центровка неточная — дрейф ×1.7, дефекты ещё чаще!'
+      : '± Центровка нетточная: дрейф сильнее, дефекты чаще', 'info');
   }
   job.printer.calGuide.visible = false;
   job.state = 'printing';
@@ -2396,8 +2727,36 @@ function endJob(job) {
   save();
 }
 
+function recordSuccessfulDelivery(job, reward) {
+  const c = state.campaign;
+  const order = job.order;
+  c.successfulPrints = (c.successfulPrints || 0) + 1;
+  if (job.qualityBonus) c.perfectPrints = (c.perfectPrints || 0) + 1;
+  if (!order.story) c.ordinaryOrders = (c.ordinaryOrders || 0) + 1;
+  if (c.chapter === 1 && !c.legend) c.earnedChapter1 = (c.earnedChapter1 || 0) + reward;
+  c.totalEarned = (c.totalEarned || 0) + reward;
+  if (c.legend) c.legendEarned = (c.legendEarned || 0) + reward;
+  c.bestEarned = Math.max(c.bestEarned || 0, c.totalEarned);
+  c.peakMoney = Math.max(c.peakMoney || 0, state.money || 0);
+  c.cleanStreak = (c.cleanStreak || 0) + 1;
+  if (c.chapter === 3 && !c.legend) {
+    c.chapterCleanBest = Math.max(c.chapterCleanBest || 0, c.cleanStreak);
+  }
+  c.reputationPoints = (c.reputationPoints || 0) + 1 + (job.qualityBonus ? 1 : 0) + (order.elite ? 1 : 0);
+  syncReputation();
+}
+
+function recordFailedPrint() {
+  const c = state.campaign;
+  if (!c) return;
+  c.failedPrints = (c.failedPrints || 0) + 1;
+  c.cleanStreak = 0;
+  renderGoalTracker();
+}
+
 function failJob(job) {
   if (!job) return;
+  recordFailedPrint();
   const refund = Math.floor(job.order.cost * 0.5);
   state.plastic[job.order.plastic] += refund;
   toast(`💥 Печать на ${job.printer.name} сорвана (брак). Возвращено ${refund} ед. ${PLASTICS[job.order.plastic].name}`, 'error');
@@ -2433,7 +2792,9 @@ function deliverJob(job) {
   if (job.qualityBonus) reward = Math.floor(reward * 1.25); // бонус «Идеальный слой»
   state.money += reward;
   state.completedOrders++;
-  state.level = 1 + Math.floor(state.completedOrders / 5);
+  const prevRepLevel = currentReputationLevel();
+  recordSuccessfulDelivery(job, reward);
+  const newRepLevel = currentReputationLevel();
 
   const model = job.model;
   const printer = job.printer;
@@ -2459,7 +2820,10 @@ function deliverJob(job) {
   client.group.getWorldPosition(tmpVec);
   spawnCoins(tmpVec.clone().add(new THREE.Vector3(0, 1.5, 0)), reward);
   audio.cash();
-  toast(`💰 +${fmt(reward)} монет — ${order.name}${ideal ? ' 🏆 Идеальный слой!' : ''}`, 'success');
+  toast(`💰 +${fmt(reward)} монет — ${order.name}${ideal ? ' 🏆 Идеальный слой! +1 репутация' : ''}`, 'success');
+  if (newRepLevel > prevRepLevel) {
+    toast(`⭐ Репутация мастерской выросла до Ур. ${newRepLevel}: ${reputationRow(newRepLevel).benefit}`, 'success');
+  }
 
   client.state = 'happy';
   client.happyT = 0;
@@ -2485,9 +2849,10 @@ function cancelPrint() {
 }
 
 function rentDue() {
-  if (state.money >= 25) {
-    state.money -= 25;
-    toast('🏠 Смена закончилась: аренда −25 монет', 'info');
+  const amount = currentRentAmount();
+  if (state.money >= amount) {
+    state.money -= amount;
+    toast(`🏠 Смена закончилась: аренда −${amount} монет${amount === 60 ? ' (тариф «Полимер-Мега»)' : ''}`, amount === 60 ? 'error' : 'info');
     audio.click();
   } else {
     toast('⚠️ Денег на аренду не хватает! Сосед-меценат выручает.', 'error');
@@ -2500,7 +2865,7 @@ function checkRescue(order) {
   if (!order) return;
   const pk = order.plastic;
   const def = PLASTICS[pk];
-  if (state.plastic[pk] < order.cost && state.money < def.packPrice) {
+  if (state.plastic[pk] < order.cost && (state.money < shopPrice(def.packPrice) || !shopUnlocked())) {
     state.plastic[pk] += def.packAmount;
     toast(`🤝 Сосед-меценат одолжил ${def.packAmount} ед. ${def.name}!`, 'success');
     save();
@@ -2521,10 +2886,14 @@ const JOURNAL_RING_TEXT = `
 
 let journalCallback = null;
 function openJournal(html, cb) {
-  $('journalText').innerHTML = html;
+  $('journalText').innerHTML = html + campaignJournalHTML();
   journalCallback = cb || null;
   $('journalModal').classList.remove('hidden');
 }
+$('journalBtn')?.addEventListener('click', () => {
+  audio.click();
+  openJournal('<p>📓 Здесь собраны все главы кампании, текущие задачи, награды и уровни репутации мастерской.</p>', null);
+});
 function closeJournal() {
   $('journalModal').classList.add('hidden');
   const cb = journalCallback;
@@ -2540,30 +2909,35 @@ function advanceStory(order) {
     state.story.stage = 2;
     state.plastic.lum += 60; // бонус сюжета: 60 ед. Люминофора за Ключ-Резонатор
     toast('🎓 Профессор Ким передал 60 ед. Люминофора!', 'success');
+    updateCampaign();
     openJournal(JOURNAL_KEY_TEXT, () => {
-      pendingSpecial = 'ring';
-      toast('📓 Профессор Ким просит напечатать Кольцо стабилизатора', 'info');
+      if (state.campaign.chapter >= 3 && !pendingSpecial) pendingSpecial = 'ring';
+      if (state.campaign.chapter >= 3) {
+        toast('📓 Глава 3: Профессор Ким просит напечатать Кольцо стабилизатора', 'info');
+      } else {
+        toast('📓 Ким задержится, пока вы не накопите 250 монет в пике баланса', 'info');
+      }
     });
   } else if (order.story === 'ring' || order.special === 'ring') {
     state.story.ringDone = true;
     state.story.stage = 3;
+    updateCampaign();
     openJournal(JOURNAL_RING_TEXT, () => {
-      if (state.upgrades.thermobed && !pendingSpecial) {
+      if (state.campaign.chapter >= 4 && !pendingSpecial) {
         pendingSpecial = 'omega';
         toast('🔮 Профессор Ким вернулся с финальным чертежом!', 'info');
       }
     });
     if (!state.upgrades.thermobed) {
-      toast('🛒 Совет: купите Термостол 300×300 в магазине', 'info');
+      toast('🛒 Совет: купите Термостол 300×300 в магазине — это задача главы 3', 'info');
+    } else if (state.campaign.chapter === 3) {
+      toast('🎯 Для финала осталось выполнить 4 заказа подряд без брака', 'info');
     }
   } else if (order.story === 'omega' || order.special === 'omega') {
     finale();
   } else {
-    if (!state.story.kimDone && state.story.stage === 0 && state.completedOrders >= 3) {
-      state.story.stage = 1;
-      pendingSpecial = 'key';
-      toast('🔑 У двери появился странный посетитель в шляпе…', 'info');
-    }
+    // Обычные заказы продвигают кампанию через updateCampaign(): после главы 1 приходит Ким.
+    updateCampaign();
   }
 }
 
@@ -2571,6 +2945,14 @@ function finale() {
   state.story.omegaDone = true;
   state.story.finale = true;
   state.story.stage = 4;
+  state.campaign.chapter = 4;
+  state.campaign.legend = true;
+  state.campaign.bestEarned = Math.max(state.campaign.bestEarned || 0, state.campaign.totalEarned || 0);
+  $('victoryEarned').textContent = fmt(state.campaign.totalEarned || 0) + ' 💰';
+  $('victoryPerfect').textContent = perfectPercent() + '%';
+  $('victoryOrders').textContent = fmt(state.completedOrders || 0);
+  $('victoryRecord').textContent = fmt(state.campaign.bestEarned || 0) + ' 💰';
+  $('victoryRank').textContent = workshopRankTitle();
   basement.visible = true;
   fireworkT = 7;
   fireworkSpawn = 0;
@@ -2604,16 +2986,20 @@ function updateTweens(dt) {
 
 /* ---------------- Магазин ---------------- */
 function renderShop() {
+  const unlocked = shopUnlocked();
+  $('shopLockNote')?.classList.toggle('hidden', unlocked);
   const pg = $('plasticShop');
   pg.innerHTML = '';
   for (const [k, def] of Object.entries(PLASTICS)) {
+    const price = shopPrice(def.packPrice);
+    const priceHtml = price !== def.packPrice ? `<s>${def.packPrice}</s> ${price}` : `${price}`;
     const card = document.createElement('div');
     card.className = 'shop-card';
     card.innerHTML = `
       <div class="shop-card-head"><i class="dot ${k === 'pla' ? 'pla' : k === 'petg' ? 'petg' : 'lum'}"></i> ${def.name}</div>
       <p>+${def.packAmount} ед. пластика</p>
       <div class="shop-card-row">В запасе: <b>${fmt(state.plastic[k])}</b></div>
-      <button class="buy-btn" data-kind="plastic" data-key="${k}" ${state.money < def.packPrice ? 'disabled' : ''}>Купить · ${def.packPrice} 💰</button>
+      <button class="buy-btn" data-kind="plastic" data-key="${k}" ${!unlocked || state.money < price ? 'disabled' : ''}>Купить · ${priceHtml} 💰</button>
     `;
     pg.appendChild(card);
   }
@@ -2646,8 +3032,9 @@ $('plasticShop').addEventListener('click', (e) => {
   if (!btn || btn.disabled) return;
   const k = btn.dataset.key;
   const def = PLASTICS[k];
-  if (state.money < def.packPrice) return;
-  state.money -= def.packPrice;
+  const price = shopPrice(def.packPrice);
+  if (!shopUnlocked() || state.money < price) return;
+  state.money -= price;
   state.plastic[k] += def.packAmount;
   audio.cash();
   toast(`🧵 ${def.name}: +${def.packAmount} ед.`, 'success');
@@ -2713,12 +3100,18 @@ $('soundBtn').addEventListener('click', () => {
 
 /* ---------------- UI: топбар и панель ---------------- */
 function updateTopbar() {
+  syncPeakMoney();
+  syncReputation();
   $('moneyVal').textContent = fmt(state.money);
   $('plaVal').textContent = fmt(state.plastic.pla);
   $('petgVal').textContent = fmt(state.plastic.petg);
   $('lumVal').textContent = fmt(state.plastic.lum);
   $('levelVal').textContent = state.level;
+  const rentAmount = currentRentAmount();
+  $('rentStat').title = `Заказов до аренды (${rentAmount} монет)`;
   $('rentVal').textContent = 5 - (state.completedOrders % 5);
+  $('shopBtn').textContent = shopUnlocked() ? '🛒 Магазин' : '🛒 Магазин 🔒';
+  updateCampaign();
 }
 
 const plasticBtns = Array.from(document.querySelectorAll('.plastic-btn'));
@@ -2781,7 +3174,9 @@ function updatePanel() {
     const p = clamp(tempJob.elapsed / tempJob.dur, 0, 1);
     fill.style.width = (p * 100).toFixed(1) + '%';
     const left = Math.max(0, tempJob.dur - tempJob.elapsed).toFixed(1);
-    ptext.textContent = `Печать [${activePrinter.name}]: ${Math.floor(p * 100)}% · осталось ${left} с`;
+    ptext.textContent = tempJob.isFinal
+      ? `🔮 Ядро «Омега» · финальный таймер: ${Math.floor(p * 100)}% · осталось ${left} с`
+      : `Печать [${activePrinter.name}]: ${Math.floor(p * 100)}% · осталось ${left} с`;
     printBtn.disabled = true;
     printBtn.textContent = '🖨 Печать…';
   } else if (tempJob && tempJob.state === 'ready') {
@@ -3020,14 +3415,9 @@ if (!state.tutorialDone) {
   spawnTimer = 3.5; // клиент придёт сразу после «Понятно»
 }
 
-// восстановление сюжетного состояния
-if (state.story.stage === 1 && !state.story.kimDone) {
-  pendingSpecial = 'key';
-} else if (state.story.stage === 2 && !state.story.ringDone) {
-  pendingSpecial = 'ring';
-} else if (state.story.stage === 3 && state.upgrades.thermobed && !state.story.omegaDone) {
-  pendingSpecial = 'omega';
-}
+// восстановление сюжетного состояния через кампанию
+updateCampaign();
+ensureStoryFlow();
 
 if (state.tutorialDone) {
   toast('👋 С возвращением в мастерскую!', 'info');
