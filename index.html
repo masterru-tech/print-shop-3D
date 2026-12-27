@@ -35,13 +35,37 @@
       <div class="stat" title="Пластик PETG"><i class="dot petg"></i>PETG <b id="petgVal">80</b></div>
       <div class="stat" title="Люминофор"><i class="dot lum"></i>Люм. <b id="lumVal">0</b></div>
       <div class="stat level" title="Уровень мастерской">⭐ Ур. <b id="levelVal">1</b></div>
-      <div class="stat" title="Заказов до аренды (25 монет)">🏠 До аренды: <b id="rentVal">5</b></div>
+      <div class="stat" id="rentStat" title="Заказов до аренды (25 монет)">🏠 До аренды: <b id="rentVal">5</b></div>
     </div>
     <div class="top-actions">
       <button id="shopBtn" class="btn accent">🛒 Магазин</button>
       <button id="soundBtn" class="btn icon" title="Звук вкл/выкл">🔊</button>
     </div>
   </header>
+
+  <aside id="goalPanel" class="glass" aria-label="Цель главы">
+    <div class="goal-head">
+      <div>
+        <div class="goal-kicker">Цель главы</div>
+        <h2 id="goalChapterTitle">Глава 1 · Выжить</h2>
+      </div>
+      <span id="goalChapterBadge" class="goal-badge">1/4</span>
+    </div>
+    <ul id="goalTaskList" class="goal-task-list"></ul>
+    <div id="goalReward" class="goal-reward"></div>
+
+    <div class="rep-block">
+      <div class="rep-row">
+        <span>⭐ Репутация мастерской</span>
+        <b id="repLevel">Ур. 1/5</b>
+      </div>
+      <div class="rep-bar"><div id="repFill"></div></div>
+      <div id="repBenefit" class="rep-benefit"></div>
+      <div id="repNext" class="rep-next"></div>
+    </div>
+
+    <button id="journalBtn" class="btn small journal-open">📓 Журнал кампании</button>
+  </aside>
 
   <aside id="panel" class="glass">
     <h2>Текущий заказ</h2>
@@ -62,13 +86,18 @@
       <button class="plastic-btn" data-plastic="lum"><i class="dot lum"></i>Люм.</button>
     </div>
 
+    <div class="queue-wrap">
+      <div class="field-label">Очередь (<span id="queueCount">0</span>/3) — клик, чтобы выбрать</div>
+      <div id="queueList"></div>
+    </div>
+
     <div class="progress-wrap">
       <div class="progress-bar"><div id="progressFill"></div></div>
       <div id="progressText">Готов к печати</div>
     </div>
 
     <div id="tempPanel">
-      <div class="field-label">Температура сопла / Поток</div>
+      <div class="field-label">Температура сопла / Поток <b id="tempPrinterName"></b></div>
       <div class="temp-gauge">
         <i class="zr"></i><i class="zy"></i><i class="zg"></i><i class="zy"></i><i class="zr"></i>
         <div id="tempPointer"></div>
@@ -82,6 +111,7 @@
         <span id="defectText" class="defect-text">Дефекты: 0/3</span>
         <button id="fixDefectBtn" class="btn small warning hidden">🛠 Стабилизировать</button>
       </div>
+      <div id="calibHint" class="hidden">🎯 Кликайте по модели на столе, чтобы выровнять её по мишени. Затем «Печать (старт)».</div>
       <p class="hint">A / ← — холоднее, D / → — горячее. Держите указатель в зелёной зоне: &gt;80% качества даст +25% награды. В красной зоне появляются дефекты!</p>
     </div>
 
@@ -95,6 +125,11 @@
 
   <button id="camResetBtn" class="btn glass-btn">🎥 Сброс камеры</button>
 
+  <div id="eventChip" class="hidden">
+    <span id="eventChipText"></span>
+    <div class="chip-bar"><div id="eventChipFill"></div></div>
+  </div>
+
   <div id="tutorialModal" class="hidden">
     <div class="modal-card glass tutorial-card">
       <div class="modal-head">
@@ -103,7 +138,7 @@
       <div class="tutorial-steps">
         <div class="tutorial-step">
           <div class="step-num">1</div>
-          <div class="step-text"><b>Возьми заказ.</b> Клиенты приходят сами: у двери появится персонаж и пойдёт к прилавку, а его заказ отобразится в карточке справа.</div>
+          <div class="step-text"><b>Возьми заказ.</b> Клиенты приходят сами и выстраиваются в очередь у прилавка (до 3 человек). Кликните по карточке в очереди, чтобы выбрать клиента. Следите за полоской терпения — ушедший без заказа клиент штрафует на 10 💰!</div>
         </div>
         <div class="tutorial-step">
           <div class="step-num">2</div>
@@ -111,7 +146,7 @@
         </div>
         <div class="tutorial-step">
           <div class="step-num">3</div>
-          <div class="step-text"><b>Дождись 100% и выдай заказ.</b> Кнопка станет «✅ Выдать заказ» — клиент обрадуется, монеты упадут в кассу. Каждые 5 заказов — аренда 25 💰.</div>
+          <div class="step-text"><b>Дождись 100% и выдай заказ.</b> Следите за очередью и терпением клиентов. Каждые 5 заказов — аренда; в главе 3 «Полимер-Мега» поднимет её до 60 💰.</div>
         </div>
       </div>
       <div class="modal-foot">
@@ -135,12 +170,19 @@
 
   <div id="victoryModal" class="hidden">
     <div class="modal-card glass victory-card">
-      <h3 class="victory-title">🏆 Вы спасли мастерскую!</h3>
+      <h3 class="victory-title">🏆 Вы спасли квартал!</h3>
       <div class="journal-text">
         <p>Ядро «Омега» встало в гнездо скрытого под мастерской Омега-Принтера. Стены дрогнули, и в полу зажглись фиолетовые линии энергии — принтер проснулся.</p>
         <p>«Полимер-Мега» отозвала иск о выкупе квартала: никто не хочет сносить здание, которое светится изнутри квантовым светом. Мастерская спасена!</p>
-        <p>Профессор Ким открыл вам доступ к <b>Квантовому Экструдеру</b> и <b>элитным заказам</b>. Игра продолжается в бесконечном режиме!</p>
+        <p>Профессор Ким открыл вам доступ к <b>Квантовому Экструдеру</b>, <b>элитным заказам</b> и бесконечному режиму <b>«Легенда»</b>.</p>
       </div>
+      <div class="victory-stats">
+        <div><span>Заработано всего</span><b id="victoryEarned">0</b></div>
+        <div><span>Идеальных деталей</span><b id="victoryPerfect">0%</b></div>
+        <div><span>Выполнено заказов</span><b id="victoryOrders">0</b></div>
+        <div><span>Рекорд заработка</span><b id="victoryRecord">0</b></div>
+      </div>
+      <p class="victory-rank">Звание мастерской: <b id="victoryRank">—</b></p>
       <div class="modal-foot">
         <button id="victoryOk" class="btn primary">Играть дальше 🚀</button>
       </div>
@@ -155,6 +197,7 @@
         <h3>🛒 Магазин и улучшения</h3>
         <button id="closeShop" class="btn icon">✕</button>
       </div>
+      <div id="shopLockNote" class="shop-lock-note hidden">🔒 Магазин откроется после главы 1 «Выжить»: выполните 5 обычных заказов и заработайте 200 монет.</div>
       <h4>Пластик</h4>
       <div id="plasticShop" class="shop-grid"></div>
       <h4>Улучшения</h4>
