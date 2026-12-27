@@ -77,7 +77,8 @@ const defaultState = () => ({
   completedOrders: 0,
   level: 1,
   story: { stage: 0, kimDone: false, ringDone: false, omegaDone: false, finale: false },
-  muted: false
+  muted: false,
+  tutorialDone: false
 });
 let state = defaultState();
 
@@ -116,6 +117,14 @@ class AudioEngine {
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.value = m ? 0 : 0.5;
+    if (!this.ctx) return;
+    // при выключении звука приостанавливаем весь AudioContext (пауза),
+    // при включении — возобновляем
+    if (m) {
+      if (this.ctx.state === 'running') this.ctx.suspend();
+    } else if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
   }
   tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, glideTo = null) {
     if (!this.ctx || this.muted) return;
@@ -2076,9 +2085,10 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   ambientT += dt;
 
-  // спавн клиентов
+  // спавн клиентов (пока открыт обучающий оверлей — ждём)
   ensureStoryFlow();
-  spawnTimer -= dt;
+  const tutorialOpen = !$('tutorialModal').classList.contains('hidden');
+  if (!tutorialOpen) spawnTimer -= dt;
   if (spawnTimer <= 0) {
     spawnTimer = state.upgrades.showcase ? rand(8, 13) : rand(13, 19);
     if (pendingSpecial && clients.length === 0) spawnTimer = 1.2;
@@ -2157,6 +2167,15 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+/* ---------------- Обучающий оверлей ---------------- */
+$('tutorialOk').addEventListener('click', () => {
+  audio.click();
+  state.tutorialDone = true;
+  save();
+  $('tutorialModal').classList.add('hidden');
+  toast('📦 Первый клиент уже на подходе!', 'info');
+});
+
 /* ---------------- Инициализация ---------------- */
 load();
 audio.setMuted(state.muted);
@@ -2164,6 +2183,10 @@ updateSoundBtn();
 updateTopbar();
 updatePanel();
 renderShop();
+if (!state.tutorialDone) {
+  $('tutorialModal').classList.remove('hidden');
+  spawnTimer = 3.5; // клиент придёт сразу после «Понятно»
+}
 
 // восстановление сюжетного состояния
 if (state.story.stage === 1 && !state.story.kimDone) {
@@ -2174,5 +2197,7 @@ if (state.story.stage === 1 && !state.story.kimDone) {
   pendingSpecial = 'omega';
 }
 
-toast('👋 Добро пожаловать в мастерскую! Первый клиент уже на подходе.', 'info');
+if (state.tutorialDone) {
+  toast('👋 С возвращением в мастерскую!', 'info');
+}
 animate();
