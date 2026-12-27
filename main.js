@@ -47,12 +47,14 @@ const ITEMS = {
   crystal:   { name: 'Светильник-Кристалл',   icon: '💎', plastic: 'lum', cost: 28, time: 9.5,  reward: 130, story: null,   scale: 1.2  },
   key:       { name: 'Ключ-Резонатор',        icon: '🔑', plastic: 'petg', cost: 36, time: 11.0, reward: 180, story: 'key',   scale: 1.1  },
   ring:      { name: 'Кольцо стабилизатора',  icon: '⭕', plastic: 'lum', cost: 44, time: 13.0, reward: 260, story: 'ring',  scale: 1.1  },
-  omega:     { name: 'Ядро «Омега»',          icon: '🔮', plastic: 'lum', cost: 55, time: 15.0, reward: 600, story: 'omega', scale: 1.15 }
+  omega:     { name: 'Ядро «Омега»',          icon: '🔮', plastic: 'lum', cost: 55, time: 15.0, reward: 600, story: 'omega', scale: 1.15 },
+  mug:       { name: 'Кружка «Лучший 3D-мастер»', icon: '☕', plastic: 'pla', cost: 14, time: 5.5, reward: 40, story: null, scale: 1.35 }
 };
 
 const HUMOR = [
   { item: 'cat',   name: 'Статуя кота-капиталиста в монокле', icon: '🎩', mult: 1.3  },
   { item: 'gear',  name: 'Запасная челюсть робота-садовника', icon: '🦷', mult: 1.25 },
+  { item: 'mug',   name: 'Кружка «Лучший 3D-мастер»',        icon: '☕', mult: 1.2  },
   { item: 'vase',  name: 'Ваза для неудачных экспериментов',  icon: '🧪', mult: 1.2  },
   { item: 'drone', name: 'Летающий чайник для бабушки',       icon: '🫖', mult: 1.2  }
 ];
@@ -835,6 +837,28 @@ function buildVase(p) {
   return g;
 }
 
+function buildMug(p) {
+  const g = new THREE.Group();
+  const pm = PM(p, { side: THREE.DoubleSide });
+  const prof = [
+    new THREE.Vector2(0.048, 0), new THREE.Vector2(0.085, 0.004),
+    new THREE.Vector2(0.092, 0.05), new THREE.Vector2(0.088, 0.13),
+    new THREE.Vector2(0.095, 0.165), new THREE.Vector2(0.093, 0.175)
+  ];
+  g.add(mesh(new THREE.LatheGeometry(prof, 30), pm, 0, 0, 0));
+  const rim = mesh(new THREE.TorusGeometry(0.09, 0.008, 8, 28), M(0xd4a017, 0.3, 0.8), 0, 0.175, 0);
+  rim.rotation.x = Math.PI / 2;
+  g.add(rim);
+  const handle = mesh(new THREE.TorusGeometry(0.042, 0.011, 8, 22, Math.PI * 1.25), PM(p), 0.093, 0.095, 0);
+  handle.rotation.set(0, Math.PI / 2, -Math.PI / 2.6);
+  g.add(handle);
+  // «медаль» лучшего мастера
+  const badge = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.008, 16), M(0xd4a017, 0.3, 0.7, { emissive: 0x664400, emissiveIntensity: 0.4 }), 0.05, 0.09, 0.075);
+  badge.rotation.x = Math.PI / 2;
+  g.add(badge);
+  return g;
+}
+
 function buildCat(p) {
   const g = new THREE.Group();
   const pm = PM(p);
@@ -864,6 +888,10 @@ function buildCat(p) {
   tie.rotation.x = Math.PI;
   g.add(tie);
   g.add(mesh(new THREE.BoxGeometry(0.035, 0.03, 0.02), M(0x9f2d2d, 0.5), 0, 0.355, 0.115));
+  // монокль: золотая оправа вокруг правого глаза
+  const monocle = mesh(new THREE.TorusGeometry(0.024, 0.005, 8, 20), M(0xd4a017, 0.3, 0.8), 0.045, 0.44, 0.112);
+  g.add(monocle);
+  g.add(mesh(new THREE.CircleGeometry(0.02, 16), new THREE.MeshStandardMaterial({ color: 0xbfd8e8, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.45 }), 0.045, 0.44, 0.114));
   return g;
 }
 
@@ -995,7 +1023,8 @@ const BUILDERS = {
   crystal: buildCrystal,
   key: buildKey,
   ring: buildRing,
-  omega: buildOmega
+  omega: buildOmega,
+  mug: buildMug
 };
 
 function buildPrintModel(order) {
@@ -1750,6 +1779,8 @@ function advanceStory(order) {
   if (order.story === 'key' || order.special === 'key') {
     state.story.kimDone = true;
     state.story.stage = 2;
+    state.plastic.lum += 100; // бонус сюжета: 100 ед. Люминофора за Ключ-Резонатор
+    toast('🎓 Профессор Ким передал 100 ед. Люминофора!', 'success');
     openJournal(JOURNAL_KEY_TEXT, () => {
       pendingSpecial = 'ring';
       toast('📓 Профессор Ким просит напечатать Кольцо стабилизатора', 'info');
