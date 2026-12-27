@@ -764,24 +764,56 @@ function buildOrganizer(p) {
   return g;
 }
 
+function gearShape(teeth = 10, rOuter = 0.33, rInner = 0.24) {
+  const s = new THREE.Shape();
+  const step = (Math.PI * 2) / teeth;
+  let first = true;
+  for (let i = 0; i < teeth; i++) {
+    const a = i * step;
+    const pts = [
+      [a + step * 0.02, rInner],
+      [a + step * 0.18, rInner],
+      [a + step * 0.32, rOuter],
+      [a + step * 0.5, rOuter],
+      [a + step * 0.68, rOuter],
+      [a + step * 0.82, rInner]
+    ];
+    for (const [ang, r] of pts) {
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r;
+      if (first) { s.moveTo(x, y); first = false; }
+      else s.lineTo(x, y);
+    }
+  }
+  s.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, 0.13, 0, Math.PI * 2, true);
+  s.holes.push(hole);
+  return s;
+}
+
 function buildGear(p) {
   const g = new THREE.Group();
   const pm = PM(p);
-  g.add(mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.1, 28), pm, 0, 0.05, 0));
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const tooth = mesh(new THREE.BoxGeometry(0.085, 0.1, 0.07), pm, Math.cos(a) * 0.285, 0.05, Math.sin(a) * 0.285);
-    tooth.rotation.y = -a;
-    g.add(tooth);
-  }
-  g.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.13, 20), pm, 0, 0.065, 0));
+  // зубчатый диск через ExtrudeGeometry: профиль-шестерня + фаска + отверстие
+  const geo = new THREE.ExtrudeGeometry(gearShape(), {
+    depth: 0.085, bevelEnabled: true,
+    bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 2, curveSegments: 16
+  });
+  const plate = new THREE.Mesh(geo, pm);
+  plate.rotation.x = -Math.PI / 2;
+  plate.position.y = 0.012; // толщина фаски, чтобы диск лёг на стол
+  plate.castShadow = true;
+  g.add(plate);
+  const H = 0.085 + 0.024; // глубина + две фаски
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    const spoke = mesh(new THREE.BoxGeometry(0.2, 0.045, 0.05), pm, Math.cos(a) * 0.14, 0.05, Math.sin(a) * 0.14);
+    const spoke = mesh(new THREE.BoxGeometry(0.17, H + 0.02, 0.055), pm, Math.cos(a) * 0.155, H / 2, Math.sin(a) * 0.155);
     spoke.rotation.y = -a;
     g.add(spoke);
   }
-  g.add(mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.15, 14), M(0x20242c, 0.4, 0.6), 0, 0.075, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.075, 0.075, H + 0.04, 18), pm, 0, (H + 0.04) / 2, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, H + 0.06, 14), M(0x20242c, 0.4, 0.6), 0, (H + 0.06) / 2, 0));
   return g;
 }
 
@@ -1477,8 +1509,9 @@ function updatePrint(dt) {
   print.growth = p * print.height;
   clipPlane.constant = BED_TOP + Math.max(print.growth, 0.002);
 
-  carriage.position.x = Math.sin(p * Math.PI * 7) * 0.3;
-  gantry.position.z = Math.sin(p * Math.PI * 4 + 0.7) * 0.28;
+  // каретка-экструдер: «восьмёрка» Лиссажу (x = sin 2θ, z = sin θ), синхронно с прогрессом
+  carriage.position.x = Math.sin(p * Math.PI * 8) * 0.3;
+  gantry.position.z = Math.sin(p * Math.PI * 4) * 0.26;
   gantry.position.y = BED_TOP + print.growth + 0.245;
 
   hotRing.position.y = BED_TOP + print.growth + 0.02;
