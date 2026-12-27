@@ -602,7 +602,8 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   // 2) калибровка: клик по модели на столе
   for (const j of jobs) {
     if (j.state === 'calibrating' && j.model) {
-      const hits = castAt(e, [j.model]);
+      const targets = [j.model, j.printer.calGuide && j.printer.calGuide.visible ? j.printer.calGuide : null].filter(Boolean);
+      const hits = castAt(e, targets);
       if (hits.length) { calibrateClick(j); return; }
     }
   }
@@ -2086,7 +2087,18 @@ const clients = [];
 let selectedClient = null;
 let pendingSpecial = null;
 
-function activeClient() { return selectedClient; }
+function ensureSelectedClient() {
+  if (selectedClient && clients.includes(selectedClient) && !selectedClient.leaving && selectedClient.state !== 'happy') {
+    return selectedClient;
+  }
+  const next = clients.find((c) => c.state === 'waiting' && !c.leaving)
+    || clients.find((c) => !c.leaving && c.state !== 'happy')
+    || null;
+  selectedClient = next;
+  return selectedClient;
+}
+
+function activeClient() { return ensureSelectedClient(); }
 
 function setActiveClient(c) {
   selectedClient = c;
@@ -2530,20 +2542,42 @@ function calibrateClick(job) {
   updatePanel();
 }
 
-function startPrint() {
-  const client = activeClient();
-  if (!client || client.state !== 'waiting' || jobOfClient(client)) return;
+function startPrint(clientArg) {
+  const client = clientArg || activeClient();
+  if (!client) {
+    toast('Сначала выберите заказ в очереди', 'error');
+    updatePanel();
+    return false;
+  }
+  const existingJob = jobOfClient(client);
+  if (existingJob) {
+    setActivePrinter(existingJob.printer);
+    updatePanel();
+    return false;
+  }
+  if (client.state !== 'waiting') {
+    toast(client.state === 'entering' ? 'Клиент ещё идёт к прилавку…' : 'Сначала выберите заказ в очереди', 'error');
+    updatePanel();
+    return false;
+  }
   const order = client.order;
+  if (!order || !PLASTICS[order.plastic] || !ITEMS[order.id]) {
+    console.error('startPrint: некорректный заказ у выбранного клиента', client);
+    toast('У выбранного заказа нет данных — выберите другой заказ', 'error');
+    updatePanel();
+    return false;
+  }
   if (state.plastic[order.plastic] < order.cost) {
     checkRescue(order);
     toast(`Не хватает ${PLASTICS[order.plastic].name}: нужно ${order.cost} ед. Купите в магазине.`, 'error');
     updatePanel();
-    return;
+    return false;
   }
   const printer = freePrinter(activePrinter);
   if (!printer) {
     toast('Все принтеры заняты — дождитесь окончания печати', 'error');
-    return;
+    updatePanel();
+    return false;
   }
   state.plastic[order.plastic] -= order.cost;
   const built = buildPrintModel(order, printer);
@@ -2551,6 +2585,9 @@ function startPrint() {
   built.group.position.set(printer.home.x + ox, BED_TOP, printer.home.z + oz);
   built.group.rotation.y = orot;
   scene.add(built.group);
+  // На этапе калибровки модель должна быть полностью видна на столе,
+  // иначе игрок не видит, что именно нужно кликать/центрировать.
+  printer.clipPlane.constant = BED_TOP + built.height + 0.01;
   const isFinal = order.id === 'omega' || order.story === 'omega' || client.special === 'omega';
   const job = {
     printer, order, client,
@@ -2575,9 +2612,11 @@ function startPrint() {
   drawLCD(printer, 'print', 0, PLASTICS[order.plastic].name);
   const F = printer.slot === 0 ? FOCUS.printer : FOCUS.printer2;
   focusOn(F.pos, F.target, 1.6);
+  toast('🎯 Модель на столе видна — кликайте по ней для центровки, затем «Печать (старт)»', 'info');
   updateTopbar();
   updatePanel();
   save();
+  return true;
 }
 
 function beginPrintJob(job) {
@@ -2586,7 +2625,7 @@ function beginPrintJob(job) {
   const rot = Math.abs(job.model.rotation.y);
   if (off > 0.08) {
     toast('Модель стоит слишком криво — продолжите кликать по ней', 'error');
-    return;
+    return false;
   }
   if (off < 0.02 && rot < 0.03) {
     job.centered = 'perfect';
@@ -2598,11 +2637,14 @@ function beginPrintJob(job) {
     job.defectWindow = job.isFinal ? 0.75 : 1.0;
     toast(job.isFinal
       ? '🔮 Финальный режим: центровка неточная — дрейф ×1.7, дефекты ещё чаще!'
-      : '± Центровка нетточная: дрейф сильнее, дефекты чаще', 'info');
+      : '± Центровка неточная: дрейф сильнее, дефекты чаще', 'info');
   }
   job.printer.calGuide.visible = false;
+  job.growth = 0;
+  job.printer.clipPlane.constant = BED_TOP + 0.002; // с этого кадра модель растёт послойно
   job.state = 'printing';
   updatePanel();
+  return true;
 }
 
 function updateJob(job, dt) {
@@ -2840,7 +2882,7 @@ function deliverJob(job) {
 }
 
 function cancelPrint() {
-  const job = jobOnPrinter(activePrinter) || jobOfClient(activeClient());
+  const job = jobOfClient(activeClient()) || jobOnPrinter(activePrinter);
   if (!job || job.state === 'ready') return;
   const refund = job.state === 'calibrating' ? job.order.cost : Math.floor(job.order.cost * 0.5);
   state.plastic[job.order.plastic] += refund;
@@ -3126,9 +3168,15 @@ function updatePanel() {
   const cancelBtn = $('cancelBtn');
 
   const client = activeClient();
-  const job = jobOnPrinter(activePrinter);
-  const order = job ? job.order : (client ? client.order : null);
-  const clientOfCard = job ? job.client : client;
+  const selectedJob = jobOfClient(client);
+  const activeJob = jobOnPrinter(activePrinter);
+  const fallbackJob = client ? null : activeJob;
+  const branchJob = selectedJob || fallbackJob;
+  const tempJob = selectedJob || activeJob;
+  const order = client ? client.order : (fallbackJob ? fallbackJob.order : null);
+  const clientOfCard = client || (fallbackJob ? fallbackJob.client : null);
+  const rewardJob = selectedJob || fallbackJob;
+  const cancelJob = selectedJob || fallbackJob;
   const kindLabel = clientOfCard
     ? (clientOfCard.kind === 'professor' ? 'Профессор Ким' : clientOfCard.kind === 'robot' ? 'Робот-покупатель' : 'Покупатель')
     : '—';
@@ -3139,11 +3187,11 @@ function updatePanel() {
     $('orderClient').textContent = 'Клиент: ' + kindLabel + (order.elite ? ' ★ элитный' : '');
     $('orderPlastic').textContent = PLASTICS[order.plastic].name;
     $('orderCost').textContent = order.cost;
-    $('orderReward').textContent = fmt(order.reward) + (job && job.qualityBonus ? ' (+25%)' : '');
+    $('orderReward').textContent = fmt(order.reward) + (rewardJob && rewardJob.qualityBonus ? ' (+25%)' : '');
   } else {
     $('orderIcon').textContent = '⏳';
     $('orderName').textContent = 'Ожидание клиента…';
-    $('orderClient').textContent = clients.length ? 'Выберите клиента в очереди' : 'Кто-то уже идёт к двери';
+    $('orderClient').textContent = clients.length ? 'Сначала выберите заказ в очереди' : 'Кто-то уже идёт к двери';
     $('orderPlastic').textContent = '—';
     $('orderCost').textContent = '—';
     $('orderReward').textContent = '—';
@@ -3155,42 +3203,41 @@ function updatePanel() {
     b.classList.toggle('active', !!match);
   });
 
-  cancelBtn.disabled = !(job && job.state !== 'ready');
+  cancelBtn.disabled = !(cancelJob && cancelJob.state !== 'ready');
 
-  const tempJob = job;
   $('tempPanel').classList.toggle('active', !!tempJob);
-  $('tempPrinterName').textContent = tempJob ? `[${activePrinter.name}]` : '';
+  $('tempPrinterName').textContent = tempJob ? `[${tempJob.printer.name}]` : '';
   $('calibHint').classList.toggle('hidden', !(tempJob && tempJob.state === 'calibrating'));
 
-  if (tempJob && tempJob.state === 'calibrating') {
+  if (branchJob && branchJob.state === 'calibrating') {
     fill.style.width = '0%';
-    const off = calibrationOffset(tempJob);
+    const off = calibrationOffset(branchJob);
     ptext.textContent = off < 0.02
       ? 'Отцентровано идеально — стартуйте!'
       : `Центровка: смещение ${(off * 100).toFixed(0)} см — кликайте по модели`;
     printBtn.disabled = off > 0.08;
     printBtn.textContent = '🖨 Печать (старт)';
-  } else if (tempJob && tempJob.state === 'printing') {
-    const p = clamp(tempJob.elapsed / tempJob.dur, 0, 1);
+  } else if (branchJob && branchJob.state === 'printing') {
+    const p = clamp(branchJob.elapsed / branchJob.dur, 0, 1);
     fill.style.width = (p * 100).toFixed(1) + '%';
-    const left = Math.max(0, tempJob.dur - tempJob.elapsed).toFixed(1);
-    ptext.textContent = tempJob.isFinal
+    const left = Math.max(0, branchJob.dur - branchJob.elapsed).toFixed(1);
+    ptext.textContent = branchJob.isFinal
       ? `🔮 Ядро «Омега» · финальный таймер: ${Math.floor(p * 100)}% · осталось ${left} с`
-      : `Печать [${activePrinter.name}]: ${Math.floor(p * 100)}% · осталось ${left} с`;
+      : `Печать [${branchJob.printer.name}]: ${Math.floor(p * 100)}% · осталось ${left} с`;
     printBtn.disabled = true;
     printBtn.textContent = '🖨 Печать…';
-  } else if (tempJob && tempJob.state === 'ready') {
+  } else if (branchJob && branchJob.state === 'ready') {
     fill.style.width = '100%';
-    ptext.textContent = `Готово! Качество ${Math.floor(tempJob.quality)}%${tempJob.qualityBonus ? ' — 🏆 Идеальный слой (+25%)' : ''}. Выдайте заказ`;
+    ptext.textContent = `Готово! Качество ${Math.floor(branchJob.quality)}%${branchJob.qualityBonus ? ' — 🏆 Идеальный слой (+25%)' : ''}. Выдайте заказ`;
     printBtn.disabled = false;
     printBtn.textContent = '✅ Выдать заказ';
-  } else if (order) {
+  } else if (client && order) {
     fill.style.width = '0%';
     const enough = state.plastic[order.plastic] >= order.cost;
-    const atCounter = client && client.state === 'waiting';
+    const atCounter = client.state === 'waiting';
     const printerFree = !!freePrinter(activePrinter);
     if (!atCounter) {
-      ptext.textContent = 'Клиент идёт к прилавку…';
+      ptext.textContent = client.state === 'entering' ? 'Клиент идёт к прилавку…' : 'Сначала выберите заказ в очереди';
       printBtn.disabled = true;
     } else if (!printerFree) {
       ptext.textContent = 'Все принтеры заняты — дождитесь окончания или выберите другого клиента';
@@ -3199,13 +3246,13 @@ function updatePanel() {
       ptext.textContent = `Не хватает ${PLASTICS[order.plastic].name} (${order.cost} ед.) — купите в магазине`;
       printBtn.disabled = true;
     } else {
-      ptext.textContent = 'Пластик выбран автоматически. Жмите «Печать»!';
+      ptext.textContent = 'Заказ выбран. Жмите «Печать»!';
       printBtn.disabled = false;
     }
     printBtn.textContent = '🖨 Печать';
   } else {
     fill.style.width = '0%';
-    ptext.textContent = 'Ожидание клиента…';
+    ptext.textContent = clients.length ? 'Сначала выберите заказ в очереди' : 'Ожидание клиента…';
     printBtn.disabled = true;
     printBtn.textContent = '🖨 Печать';
   }
@@ -3213,14 +3260,35 @@ function updatePanel() {
 }
 
 $('printBtn').addEventListener('click', () => {
-  audio.click();
-  const job = jobOnPrinter(activePrinter) || jobOfClient(activeClient());
-  if (job) {
-    if (job.state === 'ready') deliverJob(job);
-    else if (job.state === 'calibrating') beginPrintJob(job);
-    return;
+  try {
+    try { audio.click(); } catch (e) { console.warn('audio.click failed:', e); }
+    const client = activeClient();
+    const selectedJob = jobOfClient(client);
+    if (selectedJob) {
+      setActivePrinter(selectedJob.printer);
+      if (selectedJob.state === 'ready') deliverJob(selectedJob);
+      else if (selectedJob.state === 'calibrating') beginPrintJob(selectedJob);
+      else updatePanel();
+      return;
+    }
+    if (client) {
+      startPrint(client);
+      return;
+    }
+    const activeJob = jobOnPrinter(activePrinter);
+    if (activeJob) {
+      setActivePrinter(activeJob.printer);
+      if (activeJob.state === 'ready') deliverJob(activeJob);
+      else if (activeJob.state === 'calibrating') beginPrintJob(activeJob);
+      else updatePanel();
+      return;
+    }
+    toast('Сначала выберите заказ в очереди', 'error');
+    updatePanel();
+  } catch (e) {
+    console.error('Ошибка при нажатии кнопки «Печать»:', e);
+    toast('Не удалось запустить печать. Подробности — в консоли.', 'error');
   }
-  startPrint();
 });
 $('cancelBtn').addEventListener('click', () => { audio.click(); cancelPrint(); });
 
