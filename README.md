@@ -6,18 +6,17 @@
 Омега-Принтера, спрятанного под мастерской.
 
 Вся графика, все модели, текстуры и звуки **процедурные**: Three.js geometry,
-CanvasTexture и WebAudio-синтезатор. Никаких внешних ассетов — единственная
-внешняя зависимость это Three.js c CDN (importmap), поэтому игра работает
-прямо из корня репозитория на GitHub Pages, без сборщиков.
+CanvasTexture и WebAudio-синтезатор. Никаких внешних ассетов и внешних CDN:
+Three.js 0.160.0 и OrbitControls лежат локально в `vendor/`, поэтому игра
+работает офлайн прямо из корня репозитория и на GitHub Pages, без сборщиков.
 
 ## Запуск
 
 ### Локально
 
-- Открыть `index.html` двойным кликом в браузере (Chrome / Firefox / Edge / Safari) —
-  достаточно, модули ES работают и с `file://`;
-- Либо через любой статический сервер: `python3 -m http.server 8000` →
-  открыть `http://localhost:8000`.
+- Через любой статический сервер: `python3 -m http.server 8000` →
+  открыть `http://localhost:8000` (интернет не нужен — библиотека в `vendor/`);
+- Либо открыть `index.html` в браузере, если он разрешает ES-модули с `file://`.
 
 ### GitHub Pages
 
@@ -25,8 +24,9 @@ CanvasTexture и WebAudio-синтезатор. Никаких внешних а
 2. Branch: **main**, папка: **/ (root)** → Save;
 3. Через минуту игра доступна по адресу `https://<user>.github.io/print-shop-3D/`.
 
-Сборка не требуется: вся игра — статические `index.html`, `style.css`, `main.js`,
-единственная внешняя зависимость — Three.js 0.160.0 с CDN (importmap).
+Сборка не требуется: вся игра — статические `index.html`, `style.css`, `main.js`
+и локальная папка `vendor/` с Three.js 0.160.0 (importmap ведёт на `./vendor/...`,
+интернет не нужен).
 
 ## Управление
 
@@ -188,7 +188,7 @@ CanvasTexture и WebAudio-синтезатор. Никаких внешних а
 
 ## Технологии
 
-- Three.js 0.160.0 через importmap (`three` + `three/addons/controls/OrbitControls.js`)
+- Three.js 0.160.0 локально из `vendor/` через importmap (`three` → `./vendor/three.module.js`, OrbitControls → `./vendor/OrbitControls.js`)
 - `renderer.localClippingEnabled` + `THREE.Plane(0,-1,0)` для послойного роста
 - CanvasTexture: пол, сетка стола, LCD-принтера, неоновая вывеска, пузыри заказов
 - WebAudio: гул моторов, «дзынь», кассовый звон, тревожный бип, мистический
@@ -201,3 +201,4 @@ CanvasTexture и WebAudio-синтезатор. Никаких внешних а
 - `style.css` — тёмное стекло + неон, адаптив
 - `main.js` — вся игра: сцена, принтер, 10 процедурных моделей, клиенты,
   экономика, сюжет, звук, сохранение
+- `vendor/` — локальные Three.js 0.160.0 (`three.module.js`), OrbitControls и лицензия MIT
