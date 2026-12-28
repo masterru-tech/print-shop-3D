@@ -163,6 +163,34 @@ body {
 .plastic-btn.active[data-plastic="pla"] { border-color: #8fa382; background: rgba(143, 163, 130, 0.18); color: #d7e2cd; box-shadow: 0 0 12px rgba(143, 163, 130, 0.35); }
 .plastic-btn.active[data-plastic="petg"] { border-color: #3f8cff; background: rgba(63, 140, 255, 0.16); color: #cfe4ff; box-shadow: 0 0 12px rgba(63, 140, 255, 0.35); }
 .plastic-btn.active[data-plastic="lum"] { border-color: #2de2c5; background: rgba(45, 226, 197, 0.14); color: #c9fff6; box-shadow: 0 0 12px rgba(45, 226, 197, 0.35); }
+.plastic-btn { flex-wrap: wrap; row-gap: 1px; }
+.pl-mult { font-size: 11px; opacity: 0.75; }
+.pl-stock { font-size: 11px; color: #9fb4c8; }
+.order-picked { font-size: 12px; color: #7fe6f2; margin-top: 3px; min-height: 15px; }
+.printer-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.printer-tab {
+  flex: 1; display: flex; flex-direction: column; gap: 2px; text-align: left;
+  padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04); color: #dbe7f3; cursor: pointer;
+  font-family: inherit; transition: all 0.15s; pointer-events: auto;
+}
+.printer-tab:hover { background: rgba(255, 255, 255, 0.09); }
+.printer-tab.active { border-color: #22d3ee; background: rgba(34, 211, 238, 0.12); box-shadow: 0 0 12px rgba(34, 211, 238, 0.28); }
+.printer-tab.locked { opacity: 0.55; }
+.printer-tab.ready { border-color: rgba(61, 220, 132, 0.55); }
+.printer-tab.alert { border-color: #f87171; animation: ptAlert 1s ease-in-out infinite; }
+.pt-name { font-weight: 700; font-size: 13px; }
+.pt-status { font-size: 12px; color: #9fb4c8; }
+.printer-tab.alert .pt-status { color: #fecaca; font-weight: 700; }
+.printer-tab.ready .pt-status { color: #86efac; }
+#pauseBanner {
+  width: 100%; margin-bottom: 10px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid #f87171; background: rgba(248, 113, 113, 0.16); color: #fecaca;
+  font-weight: 700; font-size: 12.5px; cursor: pointer; font-family: inherit;
+  pointer-events: auto; animation: ptAlert 1s ease-in-out infinite;
+}
+#pauseBanner.hidden { display: none; }
+@keyframes ptAlert { 0%, 100% { background: rgba(248, 113, 113, 0.10); } 50% { background: rgba(248, 113, 113, 0.30); } }
 .progress-wrap { margin-bottom: 14px; }
 .progress-bar {
   height: 12px; border-radius: 999px;

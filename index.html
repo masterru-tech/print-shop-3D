@@ -68,22 +68,35 @@
   </aside>
 
   <aside id="panel" class="glass">
+    <div class="printer-tabs" role="tablist" aria-label="Принтеры">
+      <button class="printer-tab active" id="printerTab0" data-slot="0">
+        <span class="pt-name">🖨 Принтер 1</span>
+        <span class="pt-status" id="ptStatus0">Свободен</span>
+      </button>
+      <button class="printer-tab locked" id="printerTab1" data-slot="1">
+        <span class="pt-name">🖨 Принтер 2</span>
+        <span class="pt-status" id="ptStatus1">🔒 350 💰 в магазине</span>
+      </button>
+    </div>
+    <button id="pauseBanner" class="hidden">⚠ Пауза — требуется внимание!</button>
+
     <h2>Текущий заказ</h2>
     <div class="order-card">
       <div class="order-icon" id="orderIcon">📦</div>
       <div class="order-info">
         <div class="order-name" id="orderName">Куб-органайзер</div>
         <div class="order-client" id="orderClient">—</div>
-        <div class="order-meta">Пластик: <b id="orderPlastic">PLA</b> · Расход: <b id="orderCost">12</b> ед.</div>
+        <div class="order-meta">Рекомендация: <b id="orderPlastic">PLA</b> · Расход: <b id="orderCost">12</b> ед.</div>
+        <div class="order-picked" id="orderPicked">Вы выбрали: PLA ×0.75</div>
         <div class="order-reward">Награда: <b id="orderReward">30</b> монет</div>
       </div>
     </div>
 
-    <div class="field-label">Тип пластика</div>
+    <div class="field-label">Пластик для печати — выбор за вами</div>
     <div class="plastic-select">
-      <button class="plastic-btn active" data-plastic="pla"><i class="dot pla"></i>PLA</button>
-      <button class="plastic-btn" data-plastic="petg"><i class="dot petg"></i>PETG</button>
-      <button class="plastic-btn" data-plastic="lum"><i class="dot lum"></i>Люм.</button>
+      <button class="plastic-btn active" data-plastic="pla"><i class="dot pla"></i>PLA<span class="pl-mult">×0.75</span><span class="pl-stock" id="plStock-pla"></span></button>
+      <button class="plastic-btn" data-plastic="petg"><i class="dot petg"></i>PETG<span class="pl-mult">×1.0</span><span class="pl-stock" id="plStock-petg"></span></button>
+      <button class="plastic-btn" data-plastic="lum"><i class="dot lum"></i>Люм.<span class="pl-mult">×1.5</span><span class="pl-stock" id="plStock-lum"></span></button>
     </div>
 
     <div class="queue-wrap">
@@ -112,7 +125,7 @@
         <button id="fixDefectBtn" class="btn small warning hidden">🛠 Стабилизировать</button>
       </div>
       <div id="calibHint" class="hidden">🎯 Кликайте по модели на столе, чтобы выровнять её по мишени. Затем «Печать (старт)».</div>
-      <p class="hint">A / ← — холоднее, D / → — горячее. Держите указатель в зелёной зоне: &gt;80% качества даст +25% награды. В красной зоне появляются дефекты!</p>
+      <p class="hint">A / ← — холоднее, D / → — горячее (только активный принтер). Держите указатель в зелёной зоне: &gt;80% качества даст +25% награды. В красной зоне появляются дефекты! Фоновый принтер печатает в Автопилоте: на 15% медленнее, без бонуса за идеал, при сбое — пауза ⚠.</p>
     </div>
 
     <div class="panel-actions">
@@ -120,7 +133,7 @@
       <button id="cancelBtn" class="btn danger" disabled>Отмена</button>
     </div>
 
-    <p class="hint">Выберите пластик и нажмите «Печать». Дождитесь готовности — награда начислится автоматически.</p>
+    <p class="hint">Выберите пластик и принтер (вкладки или клавиши 1/2), затем «Печать». Второй принтер в Автопилоте печатает сам, пока вы управляете первым.</p>
   </aside>
 
   <button id="camResetBtn" class="btn glass-btn">🎥 Сброс камеры</button>
@@ -142,7 +155,7 @@
         </div>
         <div class="tutorial-step">
           <div class="step-num">2</div>
-          <div class="step-text"><b>Нажми «🖨 Печать» и работай.</b> Удерживай указатель температуры в зелёной зоне кнопками ❄/🔥 (или A/D). Качество &gt;80% даст +25% награды, а 3 неустранённых дефекта сорвут печать!</div>
+          <div class="step-text"><b>Нажми «🖨 Печать» и работай.</b> Пластик выбираете сами: PLA дешевле (награда ×0.75), люминофор дороже (×1.5). Удерживай указатель температуры в зелёной зоне кнопками ❄/🔥 (или A/D). Качество &gt;80% даст +25% награды, а 3 неустранённых дефекта сорвут печать! Второй принтер из магазина (350 💰) печатает параллельно в Автопилоте — переключайтесь клавишами 1/2.</div>
         </div>
         <div class="tutorial-step">
           <div class="step-num">3</div>
